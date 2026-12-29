@@ -27,6 +27,16 @@
     for (let j = 0, at = 0; j < h; j++) for (let x = 0; x < l.w; x++) px[at++] = b[j * row + (x >> 3)] & 128 >> (x & 7) ? 0xFF000000 : 0xFFFFFFFF;
     l.g.putImageData(im, 0, y);
   }
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], screens = {};
+  function screen(kind, dens, c) { // a repeated tile of dots or slanting lines, as in emu/emu.py
+    const key = kind + dens + (c >= 8);
+    if (!screens[key]) {
+      const t = document.createElement('canvas'), q = t.getContext('2d'); t.width = t.height = 8; q.fillStyle = ink(c);
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if (kind === 'dot' ? BAYER[y % 4 * 4 + x % 4] * 100 < dens * 16 : (x + y) % 8 * 100 < dens * 8) q.fillRect(x, y, 1, 1);
+      screens[key] = g.createPattern(t, 'repeat');
+    }
+    return screens[key];
+  }
   const ink = c => +c >= 8 ? '#000' : '#fff';
   function draw() {
     g.imageSmoothingEnabled = false; g.textBaseline = 'alphabetic';
@@ -45,7 +55,10 @@
         const [x, y, px, c, bold] = n; g.font = px + 'px ' + FONT; g.fillStyle = ink(c);
         const line = y + Math.floor(px * 13 / 20) + Math.round(px * .36);
         for (let i = 0; i <= bold; i++) g.fillText(t[5], x + i, line);
-      } else if (k === 'image') { const [i, x, y, sx, sy, sw, sh, w, h] = n; g.drawImage(layers[i - 1].c, sx, sy, sw, sh, x, y, w, h); }
+      } else if (k === 'image') {
+        const [i, x, y, sx, sy, sw, sh, w, h, inv] = n; g.drawImage(layers[i - 1].c, sx, sy, sw, sh, x, y, w, h);
+        if (inv) { g.globalCompositeOperation = 'difference'; g.fillStyle = '#fff'; g.fillRect(x, y, w, h); g.globalCompositeOperation = 'source-over'; }
+      } else if (k === 'pattern') { const [x, y, w, h, , dens, c] = n; g.save(); g.translate(0, 0); g.fillStyle = screen(t[4], dens, c); g.fillRect(x, y, w, h); g.restore(); }
     }
     const im = g.getImageData(0, 0, W, H), px = new Uint32Array(im.data.buffer); // the paper knows only black and white
     for (let i = 0; i < px.length; i++) px[i] = (px[i] >> 8 & 255) > 127 ? 0xFFFFFFFF : 0xFF000000;
