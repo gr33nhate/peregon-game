@@ -1,0 +1,22 @@
+{
+  "app_id": "depot17",
+  "display_name": "Peregon",
+  "display_names": {
+    "ru": "Перегон",
+    "en": "Peregon"
+  },
+  "version": "0.13.0",
+  "api": "2.33",
+  "author": "XT1245746",
+  "description": "Ролевая игра в метро: герой, база, двенадцать станций и люди, от которых всё зависит.",
+  "entry": "index.lua",
+  "permissions": [
+    "reader"
+  ],
+  "display": {
+    "orientation": "portrait"
+  },
+  "app_icon_s": "icon_s",
+  "app_icon_l": "icon_l",
+  "data_files": []
+}

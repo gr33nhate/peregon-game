@@ -1,0 +1,9 @@
+.venv/
+build/
+__pycache__/
+.DS_Store
+*.xtapp
+.claude/settings.local.json
+# документы Xteink: только на диске, не для публикации
+docs/xtapp-docs.en.md
+docs/xteink-x4-pro-manual/

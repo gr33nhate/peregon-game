@@ -1,0 +1,15 @@
+{
+  "app_id": "depot17",
+  "display_name": "Depot 17",
+  "display_names": { "ru": "Перегон: Депо 17", "en": "Depot 17" },
+  "version": "0.4.0",
+  "api": "2.21",
+  "author": "XT1245746",
+  "description": "Пошаговая вылазка в тёмное депо: пять видов оружия, четыре врага. Верни свет, дозвонись до поста и вернись.",
+  "entry": "index.lua",
+  "permissions": [],
+  "display": { "orientation": "portrait" },
+  "app_icon_s": "icon_s",
+  "app_icon_l": "icon_l",
+  "data_files": []
+}
