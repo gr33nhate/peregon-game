@@ -73,7 +73,7 @@ function N.flag(k) local v = G.S.fl[k]; if v == nil then return false end return
 function N.has(k, n) return G.has(k, n or 1) end
 function N.where() return P.m and R.p and R.p.x .. ',' .. R.p.y end
 function N.slot(id) for i, s in ipairs(G.S.hero.bag) do if s[1] == id then return i end end end
-function N.best() local b; for _, k in ipairs { 'pistol', 'double', 'pump', 'rifle' } do local g = G.gun(k); if g and (g[3] > 0 or G.has(G.GUNS[k].ammo, 1)) then b = k end end return b or 'knife' end
+function N.best() local b; for _, k in ipairs { 'snub', 'pistol', 'crossbow', 'revolver', 'silenced', 'flare', 'smg', 'double', 'drum', 'pump', 'lever', 'rifle', 'auto' } do local g = G.gun(k); if g and (g[3] > 0 or G.has(G.GUNS[k].ammo, 1)) then b = k end end return b or 'knife' end
 function N.maxhp() return G.maxhp() end
 function N.home() local i = R.p and P.letter('A'); return i end
 function N.can(k) local c = B.cost(k); return c and B.can(c) and G.S.base.time > 0 end
@@ -84,9 +84,9 @@ GOOD = ['Я её найду', 'Мама просила', 'Подождём вм�
         'светящийся мох', 'Зову', 'Вы не знали', 'Приказа может', 'Проверьте меня', 'Попросить Корнева', 'Тот, кого вы', 'Перевязать', 'Рыжий жив', 'Поставить катушку', 'Намотать', 'Поехали', 'Перешагнуть', 'Заменить детали', 'Наладить', '1938', 'Открыть ключом', 'отмычкой', 'плечом', 'Разойдёмся', 'Стрелять', 'плёнку', 'Читать, пока', 'Купить катушку']
 CRUEL = ['Бегите вниз', 'Взять бинты', 'Бросьте их', 'Отобрать банку', 'должна за спасение', 'Отдать печать', 'Заплатить за пропуск', 'с первой волной', 'Продать за', 'Я врач', 'силой', 'Шесть недель', 'поддельный', 'Проверьте меня', 'Обыскать его', 'проезд', 'Стрелять'] + GOOD
 PLANS = {
-    'line': dict(pick=GOOD, ends=['Врачи, военные', 'Дом.', 'Почти ничего'], build=['radio', 'water', 'radio', 'kitchen', 'clinic', 'library'], route=['sklad', 'rechnaya', 'uzlovaya', 'klinika', 'botanika', 'klinika:serum', 'kazarma', 'arsenal', 'kazarma:orders', 'zarechnaya', 'prospekt', 'depo', 'konechnaya']),
+    'line': dict(pick=GOOD, ends=['Врачи, военные', 'Дом.', 'Почти ничего'], build=['radio', 'water', 'radio', 'kitchen', 'clinic', 'library'], route=['sklad', 'rechnaya', 'uzlovaya', 'klinika', 'botanika', 'klinika:serum', 'zarechnaya', 'prospekt', 'kazarma', 'arsenal', 'kazarma:orders', 'depo', 'konechnaya']),
     'home': dict(pick=GOOD, ends=['Дом.', 'Почти ничего'], build=['water', 'kitchen', 'library', 'clinic', 'power', 'shop'], route=['sklad', 'rechnaya', 'uzlovaya', 'klinika', 'botanika', 'klinika:serum', 'zarechnaya', 'prospekt', 'depo', 'konechnaya']),
-    'cruel': dict(pick=CRUEL, ends=['Почти ничего'], build=['water', 'shop', 'kitchen', 'power'], route=['sklad', 'rechnaya', 'uzlovaya', 'kazarma', 'arsenal', 'zarechnaya', 'prospekt', 'depo', 'konechnaya']),
+    'cruel': dict(pick=CRUEL, ends=['Почти ничего'], build=['water', 'shop', 'kitchen', 'power'], route=['sklad', 'rechnaya', 'uzlovaya', 'klinika', 'botanika', 'zarechnaya', 'prospekt', 'kazarma', 'arsenal', 'depo', 'konechnaya']),
 }
 F, U = 'flag', 'used'
 # what to do at a station: (letter, is it done)
@@ -111,7 +111,7 @@ class Bot:
     def __init__(self, plan='line', seed=1, loud=False, reload=0, big=False, **kw):
         self.kw, self.reload, self.reloads, self.big = dict(kw, seed=seed), reload, 0, big; self.old = []; self.en = kw.get('locale') == 'en'
         self.e = Emu(**self.kw); self.plan, self.loud = PLANS[plan], loud
-        self.N = self.e.lua.execute(LUA, self.e.H[b'env'], self.e.H); self.log, self.n, self.falls, self.seen = [], 0, 0, set(); self.queue = list(PLANS[plan]['build']); self.stuck = []; self.days = []; self.past = seed % 4
+        self.N = self.e.lua.execute(LUA, self.e.H[b'env'], self.e.H); self.log, self.n, self.falls, self.seen = [], 0, 0, set(); self.queue = list(PLANS[plan]['build']); self.stuck = []; self.route = []; self.days = []; self.past = seed % 4
     def ask(self, f, *a): r = self.N[f.encode()](*[x.encode() if isinstance(x, str) else x for x in a]); return r.decode() if isinstance(r, bytes) else r
     def say(self, *a):
         s = ' '.join(map(str, a)); self.log.append(s)
@@ -153,7 +153,7 @@ class Bot:
         o = self.options()
         order = [t for t in o.values()]
         if any('Торговать' in t for t in order) and self.ask('flag', 'pass') and not self.said.get('shop') and self.e.do("return require('game').has('token') > 40"): self.said['shop'] = 1; return self.press('pick', 1)
-        want = self.plan['ends'] + self.plan['pick']
+        want = (['Мне надо закончить'] if any(s.startswith(('kazarma', 'arsenal')) for s in self.route) else []) + self.plan['ends'] + self.plan['pick']  # the talk about the end is put off while a pact is missing
         if any('Вентиляция' in t for t in order): want = [['Вентиляция', 'Свет', 'Ворота'][min(2, self.e.do("return require('place').st.lv or 0"))]]
         elif any('Путь 2' in t for t in order): want = [['Путь 2', 'Путь 2', 'Путь 3'][min(2, self.e.do("return require('place').st.lv or 0"))]]
         for w in want:
@@ -289,14 +289,14 @@ class Bot:
     def play(self, most=45):
         self.look(); self.said = {}
         if self.big: self.press('settings'); self.press('big'); self.press('back')
-        self.press('new'); assert self.flow() == 'raid'
-        self.station('intro'); route, tries = list(self.plan['route']), 0
+        self.press('new'); self.press('face', 1); assert self.flow() == 'raid'
+        self.station('intro'); route, tries = list(self.plan['route']), 0; self.route, dawn = route, list(route)
         while route:
             k = self.flow()
             if self.g()[b'ending']: break
-            if k == 'dead': self.falls += 1; self.say('DEAD, back to the morning'); self.press('dawn'); assert self.falls < 8, 'dies again and again'; self.press('rest'); self.flow(); continue
+            if k == 'dead': self.falls += 1; self.say('DEAD, back to the morning'); self.press('dawn'); route[:] = dawn; assert self.falls < 8, 'dies again and again'; self.press('rest'); self.flow(); continue
             assert k == 'base', (k, list(self.z), self.log[-5:]); assert self.g()[b'day'] < most, ('too long', route, self.log[-30:])
-            self.home()
+            dawn = list(route); self.home()
             if self.g()[b'ending'] or self.flow() != 'base': continue
             if self.hero('hp') * 10 < self.ask('maxhp') * 7 and tries % 4 != 3: self.press('rest'); self.flow(); tries += 1; continue
             sid = route[0]

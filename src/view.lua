@@ -43,12 +43,13 @@ local R = .431
 local sub, byte, char, unpack, pack, concat, floor, min, max = string.sub, string.byte, string.char, string.unpack, string.pack, table.concat, math.floor, math.min, math.max
 local layer, small, cache, order, held, fresh, least, slack
 local unpack_rows = table.unpack
-local LIMIT = 270000 -- bytes of pictures kept: the whole heap is promised to be only 2 MB, and the code takes up to a third of it
+local LIMIT -- bytes of pictures kept: the whole heap is promised to be only 2 MB, and the code takes up to a third of it
 
 function V.open(c)
   ctx, layer, small, cache, order, held, fresh, least = c, nil, nil, {}, {}, 0, 0, 0
   -- is there much more than the promised 2 MB? Then rubbish may wait longer, and steps are quicker
   slack = pcall(function() local t = {}; for i = 1, 30 do t[i] = ('\0'):rep(50000) end end) and 600000 or 160000
+  LIMIT = slack > 160000 and 270000 or 120000
   ctx.gc:collect()
 end
 function V.load(name)
@@ -69,6 +70,7 @@ function V.load(name)
   V.stats.read, V.stats.ms = V.stats.read + 1, V.stats.ms + ((ctx.clock:millis() - t) & 0x7FFFFFFF)
   return s
 end
+function V.drop() cache, order, held = {}, {}, 0; ctx.gc:collect(); fresh, least = 0, ctx.gc:count() end
 function V.tidy() -- called before heavy work: free memory must never run out in the middle of a picture
   -- long strings made by the host or by table.concat are not in the count of Lua 5.5 and do not hurry its collector, so what is read is counted here
   if fresh > 150000 or ctx.gc:count() > least + slack then ctx.gc:collect(); fresh, least = 0, ctx.gc:count() end
@@ -104,15 +106,33 @@ local function shape(tall)
   return { front = front, sides = sides, size = p }
 end
 local SHAPE = { shape(1), nil, shape(3) }
-V.TALL = { house = 3 }
+V.TALL = { house = 3, entry = 3, entry1 = 3 }
 local kinds = {}
 local function tall(name)
   local t = kinds[name]
-  if not t then t = V.TALL[name:match('^[^+]+')] or 1; kinds[name] = t end
+  if not t then t = name:sub(1,5)=="hall_" and 3 or V.TALL[name:match('^[^+]+')] or 1; kinds[name] = t end
   return t
 end
 
 local rows, cf, cs = {}, {}, {}
+local lim = {} -- how high over the middle a column may still be drawn: a roof in front hides what is taller
+local cap = {} -- the limits of the columns that are being drawn now
+-- the free columns from a on, whose limits only grow or only fall: drawn in one go, a row at a time
+local function free(a, stop)
+  local b, dir, last = a, 0, lim[a] or 208
+  local most, least = last, last
+  while b < stop and not cf[b] do
+    local l = lim[b] or 208
+    if l ~= last then
+      local g = l > last and 1 or -1
+      if dir == 0 then dir = g elseif dir ~= g then break end
+      if l > most then most = l elseif l < least then least = l end
+      last = l
+    end
+    cap[b] = l; b = b + 1
+  end
+  return b, dir, most, least
+end
 local function put_front(name, i, s)
   local q, left = SHAPE[tall(name)].front[i], 30 + s * WID[i] // 8 - WID[i] // 16
   local w, d = q[2]
@@ -120,11 +140,24 @@ local function put_front(name, i, s)
   while a < stop do
     if cf[a] then a = a + 1
     else
-      local b = a
-      while b < stop and not cf[b] do cf[b] = i - .5; cs[b] = s; b = b + 1 end
+      local b, dir, most, least = free(a, stop)
+      for c = a, b - 1 do cf[c] = i - .5; cs[c] = s end
       d = d or V.load(name)
-      local p, x0, x1, tail = q[1] + 1, a - left, b - left - 1, b + 1
-      for y = MID - q[3] + 1, MID + q[4] do
+      local up = most < q[3] and most or q[3]
+      local p, y = q[1] + 1 + (q[3] - up) * w, MID - up + 1
+      if up > least then -- the edge of a roof runs across: fewer columns in the upper rows
+        local lo, hi = a, b
+        if dir > 0 then lo = b - 1 else hi = a + 1 end
+        while y <= MID - least do
+          local t = MID - y + 1
+          if dir > 0 then while lo > a and cap[lo - 1] >= t do lo = lo - 1 end else while hi < b and cap[hi] >= t do hi = hi + 1 end end
+          local r = rows[y]
+          rows[y] = sub(r, 1, lo) .. sub(d, p + lo - left, p + hi - left - 1) .. sub(r, hi + 1)
+          p, y = p + w, y + 1
+        end
+      end
+      local x0, x1, tail = a - left, b - left - 1, b + 1
+      for y = y, MID + q[4] do
         local r = rows[y]
         rows[y] = sub(r, 1, a) .. sub(d, p + x0, p + x1) .. sub(r, tail)
         p = p + w
@@ -143,11 +176,22 @@ local function put_side(name, f, s)
   while a < left + w do
     if cf[a] then a = a + 1
     else
-      local b = a
-      while b < left + w and not cf[b] do cf[b] = f; cs[b] = k; b = b + 1 end
+      local stop, dir, most, least = free(a, left + w)
+      local from = a
+      for c = a, stop - 1 do cf[c] = f; cs[c] = k end
       d = d or V.load(name)
-      local p, x0, x1 = q[1] + (right and q[6] or 0) + 1, a - left, b - left
-      for y = MID - q[3] + 1, MID + q[4] do
+      local up = most < q[3] and most or q[3]
+      local p, b = q[1] + (right and q[6] or 0) + 1 + (q[3] - up) * step, stop
+      local slope = up > least
+      if slope then if dir > 0 then a = b - 1 else b = a + 1 end end
+      local x0, x1 = a - left, b - left
+      for y = MID - up + 1, MID + q[4] do
+        if slope then
+          local t = MID - y + 1
+          if dir > 0 then while a > from and cap[a - 1] >= t do a = a - 1 end; x0 = a - left
+          else while b < stop and cap[b] >= t do b = b + 1 end; x1 = b - left end
+          slope = t > least
+        end
         local c, m = byte(d, p, p + 1)
         local r = rows[y]
         if right then
@@ -171,7 +215,89 @@ local function put_side(name, f, s)
         end
         p = p + step
       end
+      a = stop
+    end
+  end
+end
+
+-- the part of a tall wall over a low one, or over a way in: the same pictures, only what is higher than one cell
+local function over_front(name, i, s)
+  local q, left = SHAPE[3].front[i], 30 + s * WID[i] // 8 - WID[i] // 16
+  local w, h, d = q[2], HALF[i]
+  local a, stop = max(0, left), min(ROW, left + w)
+  while a < stop do
+    if cf[a] then a = a + 1
+    else
+      local b, top = a, lim[a]
+      while b < stop and not cf[b] and lim[b] == top do lim[b] = min(top or 208, h); b = b + 1 end
+      local up = top and top < q[3] and top or q[3]
+      if up > h then
+        d = d or V.load(name)
+        local p = q[1] + 1 + (q[3] - up) * w
+        for y = MID - up + 1, MID - h do
+          local r = rows[y]
+          rows[y] = sub(r, 1, a) .. sub(d, p + a - left, p + b - left - 1) .. sub(r, b + 1)
+          p = p + w
+        end
+      end
       a = b
+    end
+  end
+end
+local function over_side(name, f, s)
+  local k = s < 0 and -s or s
+  local q = SHAPE[3].sides[f * 8 + k]
+  if not q then return end
+  local w, right = q[2], s > 0
+  local left, step = right and 30 + q[5] - w or 30 - q[5], w + 2
+  local a, d = left, nil
+  while a < left + w do
+    if cf[a] then a = a + 1
+    else
+      local stop, dir, most, least = free(a, left + w)
+      local from = a
+      for c = a, stop - 1 do lim[c] = min(cap[c], floor((right and c * 8 - 240 or 232 - c * 8) / (k - .5) * R) + 1) end -- the lower end of the column
+      d = d or V.load(name)
+      local up = most < q[3] and most or q[3]
+      local p, b = q[1] + (right and q[6] or 0) + 1 + (q[3] - up) * step, stop
+      local slope = up > least
+      if slope then if dir > 0 then a = b - 1 else b = a + 1 end end
+      local x0, x1 = a - left, b - left
+      for y = MID - up + 1, MID - floor(R * WID[f + 1]) do
+        if slope then
+          local t = MID - y + 1
+          if dir > 0 then while a > from and cap[a - 1] >= t do a = a - 1 end; x0 = a - left
+          else while b < stop and cap[b] >= t do b = b + 1 end; x1 = b - left end
+          slope = t > least
+        end
+        local old, c, m = rows[y], byte(d, p, p + 1)
+        local cut = (MID - y + .5) / R * (k - .5) -- where the lower edge of this part crosses the row
+        if right then
+          if c < x0 then c, m = x0, 255 end
+          if c < x1 then
+            local at = left + c + 1
+            local r = sub(old, 1, at - 1) .. char(byte(old, at) & ~m & 255 | byte(d, p + 2 + c) & m) .. sub(d, p + 3 + c, p + 1 + x1) .. sub(old, b + 1)
+            local e = floor(240 + cut)
+            if e < b * 8 then
+              local n, z = e >> 3, 255 >> (e & 7)
+              r = n < a and old or sub(r, 1, n) .. char(byte(r, n + 1) & ~z & 255 | byte(old, n + 1) & z) .. sub(old, n + 2)
+            end
+            rows[y] = r
+          end
+        elseif c >= x0 and m > 0 then
+          if c >= x1 then c, m = x1 - 1, 255 end
+          local at = left + c + 1
+          local r = sub(old, 1, a) .. sub(d, p + 2 + x0, p + 1 + c) .. char(byte(old, at) & ~m & 255 | byte(d, p + 2 + c) & m) .. sub(old, at + 1)
+          local e = floor(240 - cut)
+          if e > a * 8 then
+            local n, z = e >> 3, 255 >> (e & 7)
+            r = n >= b and old or sub(old, 1, n) .. char(byte(old, n + 1) & ~z & 255 | byte(r, n + 1) & z) .. sub(r, n + 2)
+          end
+          rows[y] = r
+        end
+        p = p + step
+      end
+      a = stop
     end
   end
 end
@@ -238,7 +364,15 @@ local function place(e)
       i = j
     else i = i + 1 end
   end
-  if at then lay(e[1], left, at, at + best, e[5]) end
+  if at then
+    lay(e[1], left, at, at + best, e[5])
+    if e.scratched then
+      local nick=index['scratch'..f]
+      local x=left+(m[3]-nick[3])//2
+      local a,b=max(0,left+at-x),min(nick[3],left+at+best-x)
+      if b>a then lay('scratch'..f,x,a,b,m[6]+m[4]//2-208) end
+    end
+  end
   return at ~= nil
 end
 
@@ -249,8 +383,46 @@ function V.show(look)
   for y = 1, MID do rows[y] = sub(up, y * 60 - 59, y * 60) end
   local wall, floors = {}, {}
   for f = 0, 5 do
-    for s = -f - 2, f + 2 do wall[f * 16 + s], floors[f * 16 + s] = look.wall(f, s) end
+    for s = -f - 2, f + 2 do
+      local w,ground=look.wall(f,s)
+      if look.hall and w and w~='house' and w:sub(1,5)~='train' then w='hall_'..w end
+      wall[f*16+s],floors[f*16+s]=w,ground
+    end
   end
+  for i = 0, 59 do cf[i], lim[i] = nil, nil end
+  -- places with a sky and roofs side by side: every cell has a ceiling of its own
+  local roof, LOW = look.roof and {}, { fence = true, rubble = true, train = true }
+  if roof then
+    for f = 0, 5 do for s = -f - 2, f + 2 do if not wall[f * 16 + s] then roof[f * 16 + s] = look.roof(f, s) or look.ceil end end end
+    for f = 0, 5 do
+      V.tidy()
+      local run, n, one = {}, 0, true
+      for s = -f - 2, f + 2 do
+        local k = roof[f * 16 + s]
+        if k and (n == 0 or run[n][2] ~= k) then n = n + 1; run[n] = { s - .5, k, V.load('ceil:' .. k) } end
+      end
+      if n > 1 or n == 1 and run[1][2] ~= look.ceil then
+        for y = MID - HALF[f] + 1, MID - (f == 5 and 0 or HALF[f + 1]) do
+          local p = y * 60
+          local r = sub(run[1][3], p - 59, p)
+          for i = 2, n do
+            local c = floor(240 + (MID - y + .5) / R * run[i][1])
+            if c < 480 then
+              if c < 0 then c = 0 end
+              local at, m = c >> 3, 255 >> (c & 7)
+              local d = run[i][3]
+              r = sub(r, 1, at) .. char(byte(r, at + 1) & ~m & 255 | byte(d, p - 59 + at) & m) .. sub(d, p - 58 + at, p)
+            end
+          end
+          rows[y] = r
+        end
+      end
+    end
+  end
+  local function above(f, s, w) -- what stands over a low wall under the sky
+    return not w and look.lintel(f, s) or w and tall(w) == 1 and not LOW[w:match('^[^+_]+')] and 'house' or nil
+  end
+  local function inner(w) return tall(w) == 3 and look.within or w end -- a house seen from under its roof
   for f = 0, 5 do -- the floor, band by band
     V.tidy()
     local y0, y1, run, n = MID + (HALF[f + 1] or 14) + 1, MID + HALF[f], {}, 0
@@ -262,7 +434,7 @@ function V.show(look)
     if n == 0 then n = 1; run[1] = { 0, 'conc' } end
     for i = 1, n do
       local k = run[i][2]
-      run[i][3], run[i][4] = V.load('floor:' .. k), (k == 'rail' or k == 'wood') and (k == 'rail') == look.along and 12480 or 0
+      run[i][3], run[i][4] = V.load('floor:' .. k), (k == 'rail' or k == 'wood') and (k == 'rail' and not look.verticalRail) == look.along and 12480 or 0
     end
     local d, o = run[1][3], run[1][4]
     for y = y0, y1 do local p = o + (y - MID) * 60; rows[y] = sub(d, p - 59, p) end
@@ -280,8 +452,11 @@ function V.show(look)
     end
   end
   local dark = look.ceil == 'sky' and ('\x55'):rep(60) or ('\xff'):rep(60)
+  if roof then -- far away it is light only under the sky
+    dark = ''
+    for i = 0, 59 do local k = roof[80 + (i + 2) // 4 - 7]; dark = dark .. ((k or look.ceil) == 'sky' and '\x55' or '\xff') end
+  end
   for y = MID + 1, MID + 14 do rows[y] = dark end
-  for i = 0, 59 do cf[i] = nil end
   for f = 0, 5 do
     V.tidy()
     if f > 0 then
@@ -289,7 +464,18 @@ function V.show(look)
         local w = wall[f * 16 + s]
         if w and not wall[(f - 1) * 16 + s] and math.abs(s) <= f + 1 then
           if w == 'train_cab' and not look.along then w = 'train' end
+          if roof then
+            if roof[(f - 1) * 16 + s] ~= 'sky' then w = inner(w)
+            else local up = above(f, s, w); if up then over_front(up, f, s) end end
+          end
           put_front(w, f, s)
+        elseif roof and not w and roof[(f - 1) * 16 + s] then
+          local a, b = roof[(f - 1) * 16 + s] == 'sky', roof[f * 16 + s] == 'sky'
+          if a and not b then over_front(above(f, s), f, s)
+          elseif b and not a then
+            local left = 30 + s * WID[f] // 8 - WID[f] // 16
+            for i = max(0, left), min(59, left + WID[f] // 8 - 1) do if not cf[i] then lim[i] = min(lim[i] or 208, HALF[f]) end end
+          end
         end
       end
     end
@@ -299,8 +485,12 @@ function V.show(look)
           local w = wall[f * 16 + s]
           if w and not wall[f * 16 + s + (s > 0 and -1 or 1)] then
             if w == 'train_cab' and look.along then w = 'train' end
+            if roof then
+              if roof[f * 16 + s + (s > 0 and -1 or 1)] ~= 'sky' then w = inner(w)
+              else local up = above(f, s, w); if up then over_side(up, f, s) end end
+            end
             put_side(w, f, s)
-          end
+          elseif roof and not w and roof[f * 16 + s] ~= 'sky' and roof[f * 16 + s + (s > 0 and -1 or 1)] == 'sky' then over_side(above(f, s), f, s) end
         end
       end
     end
@@ -317,6 +507,7 @@ function V.show(look)
   put(layer, rows, 416)
 end
 function V.layer() return layer end
+function V.post(name) layer = layer or assert(ctx.layers:create(480, 416)); if index[name] then assert(layer:set_bits(V.load(name), 0)); return true end end
 
 -- whole pictures (comics, the base): opaque, 480 dots wide; the second layer is as big as the biggest of them
 local shown, tall -- while the same picture is shown nothing is read: this is also called when a frame is drawn
@@ -342,9 +533,42 @@ function V.picture(name, patches) -- patches: { cut-out picture, bytes to the ri
   end
   return small, tall
 end
+function V.gallery(list) -- portraits side by side, three in a row, each 160 x 208 cut from its strip
+  local key = table.concat(list, ' ')
+  small = small or assert(ctx.layers:create(480, 480))
+  if shown ~= key then
+    local void = ('\xff'):rep(20)
+    for r = 0, 1 do
+      local a, b, c = list[r * 3 + 1], list[r * 3 + 2], list[r * 3 + 3]
+      a, b, c = a and V.load(a), b and V.load(b), c and V.load(c)
+      for y = 0, 207 do
+        local i = y * 60 + 3
+        rows[r * 208 + y + 1] = (a and sub(a, i, i + 19) or void) .. (b and sub(b, i, i + 19) or void) .. (c and sub(c, i, i + 19) or void)
+      end
+    end
+    put(small, rows, 416)
+    shown, tall = key, 416
+  end
+  return small
+end
 local icons
 function V.icons() -- weapons and things seen from the side: one sheet
-  if not icons then local m = index['sheet']; icons = assert(ctx.layers:create(m[3] * 8, m[4])); assert(icons:set_bits(V.load('sheet'), 0)) end
+  if not icons then -- the sheet is big: it goes to the layer line by line and is not kept in the memory of Lua
+    local m = index['sheet']
+    icons = assert(ctx.layers:create(m[3] * 8, m[4]))
+    local r = assert(ctx.package:open_text(m[1], { max_line_bytes = 65536 }))
+    assert(r:seek(m[2]))
+    local rest, y = '', 0
+    for _ = 1, m[7] do
+      V.tidy()
+      local z = assert(r:read_line()); fresh = fresh + #z * 2
+      rest = rest .. assert(ctx.zlib:decompress(assert(ctx.base64:decode(z))))
+      local n = #rest // m[3]
+      assert(icons:set_bits(sub(rest, 1, n * m[3]), y)); fresh = fresh + #rest * 2
+      rest, y = sub(rest, n * m[3] + 1), y + n
+    end
+    r:close()
+  end
   return icons
 end
 return V

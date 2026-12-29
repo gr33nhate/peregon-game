@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import textures as T
-import press
+import press, reliefs
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VW, VH, MID, F = 480, 416, 208, 246.
 WID = [0, 336, 144, 96, 64, 48, 32]                  # the width of a cell at each depth line; all are multiples of 16
@@ -18,20 +18,29 @@ def smp(t, u, v): return t[np.clip((v * 512).astype(int), 0, 511), np.clip((u * 
 def pack(a): return np.packbits(a, axis=1).tobytes()
 
 
+def carve(rel, u, v, z, a, far, tall, eye):
+    """Looks into the wall: rel = picture and depth; u, v: where the eye meets the face of the wall; z: how much u, a: how far the wall is; far: which way u runs away from the eye."""
+    l, d = rel; t = np.zeros_like(u); n = 56; step = reliefs.D / n; du = z * far / a; dv = (v - eye) / a; hit = np.zeros(u.shape, bool); U, V = u.copy(), v.copy(); T_ = np.zeros_like(u)
+    for i in range(n + 1):
+        t = i * step; q = smp(d, (u + du * t) % 1, np.clip(v + dv * t, 0, .999)); new = ~hit & (q <= t + step * .5); U = np.where(new, (u + du * t) % 1, U); V = np.where(new, np.clip(v + dv * t, 0, .999), V); T_ = np.where(new, t, T_); hit |= new
+    out = smp(l, U, V); edge = T_ - smp(d, U, V) > step * 2.5; out = np.where(edge, .42 + .3 * out, out)          # a side of something, never lit straight
+    line = np.zeros(u.shape, bool); g = np.abs(np.diff(T_, axis=1)) > .03; line[:, 1:] |= g; g = np.abs(np.diff(T_, axis=0)) > .03; line[1:] |= g; return np.where(line, 0, out)
+
+
 def side_shape(f, k, tall):  # x from the middle: outer, inner; rows above and below the middle
     X0 = 240 if f == 0 else min(240, int((k - .5) * WID[f])); X1 = int((k - .5) * WID[f + 1])
     if X1 >= 240: return None
     return X0, X1, min(208, int(np.ceil(X0 / (k - .5) * R * tall))), min(208, int(np.ceil(X0 / (k - .5) * R)))
 
 
-def face(t, tall=1, bright=1.):
+def face(t, tall=1, bright=1., rel=None):
     """One string: the front at five distances, then the sides: every row starts with its first byte and the mask of that byte."""
     out = []
     for i in range(1, 6):
         w, h = WID[i], HALF[i]; up = min(208, h * tall); y = np.arange(MID - up, MID + h) + .5 - MID; x = np.arange(w) + .5
         v = (y + h * (2 * tall - 1) if tall > 1 else y + h) / (h * 2 * tall if tall > 1 else 2 * h); 
         if tall > 1: v = (y + h * tall) / (h * (tall + 1))
-        U, V = np.meshgrid(x / w, v); l = smp(t, U, V) * light(Z[i]) * bright; e = max(1.2 / w, .004); l = np.where((U < e) | (U > 1 - e), l * .25, l)
+        U, V = np.meshgrid(x / w, v); l = (carve((t, rel), U, V, U - .5, Z[i], 1, tall, tall / (tall + 1) if tall > 1 else .5) if rel is not None else smp(t, U, V)) * light(Z[i]) * bright; e = max(1.2 / w, .004); l = np.where((U < e) | (U > 1 - e), l * .25, l)
         out.append(pack(ink(l, MID - up, 240 - w // 2)))
     for f in range(5):
         for k in range(1, 6):
@@ -40,7 +49,7 @@ def face(t, tall=1, bright=1.):
             X0, X1, up, dn = q; y = np.arange(MID - up, MID + dn) + .5 - MID; x = np.arange(X1, X0) + .5; X, Y = np.meshgrid(x, y)
             w = X / (k - .5); z = F / w; u = (z - Z[f]) / (Z[f + 1] - Z[f]); hh = w * R; v = (Y + hh * tall) / (hh * (tall + 1)); m = (v >= 0) & (v < 1)
             for right in (False, True):   # walking past it, the left wall runs away to the right
-                uu = 1 - u if right else u; l = smp(t, uu, v) * light(z) * .8 * bright; l = np.where((u > .985) | (u < .012), 0, l)
+                uu = 1 - u if right else u; l = (carve((t, rel), uu, v, z, k - .5, -1 if right else 1, tall, tall / (tall + 1)) if rel is not None else smp(t, uu, v)) * light(z) * .8 * bright; l = np.where((u > .985) | (u < .012), 0, l)
                 xx = (240 + X - .5).astype(int) if right else (239.5 - X).astype(int); i = ~(press.tone(l) > press.KIND['right' if right else 'left'][(Y + MID - .5).astype(int) % 8, xx % 8] * .95 + .025); i &= m; mm = m
                 if not right: i, mm = i[:, ::-1], m[:, ::-1]
                 P, M = np.packbits(i, axis=1), np.packbits(mm, axis=1); rows = b''
@@ -53,9 +62,9 @@ def face(t, tall=1, bright=1.):
     return b''.join(out)
 
 
-def flat(t, up, turn, dim=1.):
+def flat(t, up, turn, dim=1., height=1):
     """A floor or a ceiling as if it had no end: 208 rows of 60 bytes, from the middle outwards for the floor, from the top for the ceiling."""
-    y = np.arange(208) + .5 if not up else 208 - np.arange(208) - .5; w = y / R; z = F / w; f = np.searchsorted(np.array(Z[1:]), z)
+    y = np.arange(208) + .5 if not up else 208 - np.arange(208) - .5; w = y / (R*height); z = F / w; f = np.searchsorted(np.array(Z[1:]), z)
     lo, hi = np.array(Z + [F / 20])[np.minimum(f, 6)], np.array(Z[1:] + [F / 20, F / 10])[np.minimum(f, 6)]
     v = np.clip((z - lo) / (hi - lo), 0, .999)[:, None].repeat(VW, 1); x = ((np.arange(VW) + .5 - 240)[None] / w[:, None] + .5) % 1
     l = (smp(t, x, 1 - v) if not turn else smp(t, v, x)) * light(z)[:, None] * dim
@@ -129,6 +138,8 @@ def base(k):
     if k == 'brick': return T.brick(11).stains(5)
     if k == 'conc': return T.concrete(21).stains(6)
     if k == 'metal': return T.metal(61)
+    if k == 'stone':
+        t = T.Tex(87, 186).grit(12); d = t.d; d.rectangle((0, 0, 512, 16), fill=228); d.rectangle((0, 17, 512, 22), fill=40); d.rectangle((0, 404, 512, 441), fill=118); d.rectangle((0, 398, 512, 404), fill=30); return t.stains(3).cracks(1)
     if k == 'plaster':
         t = T.Tex(81, 214).grit(20); t.d.rectangle((0, 250, 512, 441), fill=120); t.d.rectangle((0, 243, 512, 252), fill=30); return t.stains(3).cracks(2)
     if k == 'dark':
@@ -167,6 +178,7 @@ def base(k):
     if k == 'door': return doorway(0)
     if k == 'locked': return doorway(1)
     if k == 'gate': return gates()
+    if k in ('entry', 'entry1'): return entry(k == 'entry1')
     raise KeyError(k)
 
 
@@ -339,13 +351,44 @@ def ceilings(k):
     raise KeyError(k)
 
 
-TALL = {'house': 3}
+TALL = {'house': 3, 'entry': 3, 'entry1': 3}
+def entry(sign):   # the way down to the metro: the wall above it, three cells high; only what is higher than one cell is ever seen
+    t = T.Tex(91, 150, 512).grit(18); d = t.d; d.rectangle((0, 0, 512, 26), fill=225); d.rectangle((0, 26, 512, 34), fill=20)
+    for x in range(0, 512, 128): d.rectangle((x + 10, 44, x + 118, 150), outline=60, width=4)
+    d.rectangle((0, 160, 512, 172), fill=230); d.rectangle((0, 172, 512, 256), fill=26); d.rectangle((0, 244, 512, 256), fill=235)
+    if sign:
+        d.ellipse((186, 26, 326, 156), fill=250, outline=5, width=8); t.text(256, 92, 'M', 118, 10)
+        t.text(256, 210, 'МЕТРО', 62, 250)
+    else:
+        for x in range(24, 512, 58): d.rectangle((x, 196, x + 34, 222), fill=215)
+    d.rectangle((0, 384, 512, 512), fill=90); return t
 def make_face(name):
-    b, _, th = name.partition('+'); t = base(b)
-    if th: thing(t, th)
-    return face(g(t), TALL.get(b, 1), 1.15 if b == 'house' else 1.)
+    hall = name.startswith('hall_')
+    b, _, th = name.removeprefix('hall_').partition('+'); t = base(b); rel = None
+    if th in reliefs.MODEL:
+        shade, depth, own = reliefs.carved(th); a = g(t); rel = depth; t = np.where(own, a * np.clip(shade, 0, 1.1) * np.where(depth > .04, .5, 1), np.clip(shade, 0, 1.15) * .95); t = np.clip(t, 0, 1)
+    else:
+        if th: thing(t, th)
+        t = g(t)
+    if hall:
+        # Eye height is half a cell. Stack a clerestory above the original wall,
+        # leaving the doors and signs at their normal height.
+        upper=T.Tex(183,145).grit(19).stains(4)
+        d=upper.d
+        for y,c,h in ((0,24,36),(43,235,12),(60,66,12),(344,45,32),(380,230,12),(397,54,38)):
+            d.rectangle((0,y,512,y+h),fill=c)
+        for x in (14,268):
+            d.rounded_rectangle((x,98,x+230,316),radius=18,fill=37,outline=216,width=8)
+            for j in range(7):
+                u=x+20+28*j
+                d.rectangle((u,117,u+16,292),fill=187 if j%2 else 118)
+        half=lambda a: np.asarray(Image.fromarray(np.vstack(a).astype('float32')).resize((512,512)))
+        return face(half((g(upper),t)),3,1.,None if rel is None else half((np.zeros_like(rel),rel)))
+    return face(t, TALL.get(b, 1), 1.15 if b == 'house' else 1., rel)
 def make_floor(k): return flat(floors(k), False, False) + (flat(floors(k), False, True) if k in ('rail', 'wood') else b'')
-def make_ceiling(k): return sky() if k == 'sky' else flat(ceilings(k), True, False)
+def make_ceiling(k):
+    if k=='high': return flat(ceilings('vault'),True,False,1.,3)
+    return sky() if k == 'sky' else flat(ceilings(k), True, False)
 
 
 if __name__ == '__main__':

@@ -58,6 +58,9 @@ def test_objects():
     R.leave(); R.go('sklad'); around()
     stand(2,1); R.play('up'); assert(P.i(R.p.x,R.p.y)==i)
     local m=P.m
+    G.give('hammer',1)
+    local soft={tree=true,pine=true,birch=true,shrub=true,plants=true,
+                crate=true,table=true,chair=true,bench=true}
     for k in pairs(P.SOLID) do
       m.ent[i]={d={prop=k},front=1,c='?'}
       P.st.damage={}; P.st.fall={}; P.st.gone={}; P.st.used={}
@@ -65,7 +68,15 @@ def test_objects():
         for d,angle in ipairs{'','_left','_rear','_side'} do
           for f=1,3 do stand(d,f); check(k..angle..stage..f) end
         end
-        if level<3 then stand(1,1); R.play('hit') end
+        if level<3 then
+          stand(1,1)
+          if not soft[k] then
+            assert(R.play('hit').wall=='scratch' and P.damage(i)==level-1,k)
+            assert(R.can_hammer())
+            R.play('hammer')
+          else R.play('hit') end
+          assert(P.damage(i)==level,k)
+        end
       end
     end
     m.ent[i]={d={prop='barrel'},front=1,c='b'}

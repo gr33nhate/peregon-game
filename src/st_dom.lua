@@ -39,7 +39,7 @@ local function face(m, i, here) -- a wall looks like the room from which it is s
 end
 local ROOM = { a = 'radio', b = 'library', c = 'clinic', d = 'power', e = 'shop', f = 'water', g = 'kitchen' }
 local ents = {
-  Y = { exit = 'base', label = { 'К делам', 'To work' } }, n = { prop = 'trolley', text = { 'Дрезина. Довезёт до Складской и дальше, если рычаг качать вдвоём.', 'A handcar. It will reach Skladskaya and beyond if two people work the lever.' } }, p = { prop = 'bench' }, t = { prop = 'table' },
+  Y = { exit = 'base', label = { 'К делам', 'To work' } }, n = { prop = 'trolley', floor = 'rail', front = 1, text = { 'Ручная дрезина. До Складской и дальше, если рычаг качать вдвоём.', 'A handcar. It will reach Skladskaya and beyond if two people work the lever.' } }, p = { prop = 'bench' }, t = { prop = 'table' },
 }
 for c, q in pairs(THING) do ents[c] = { room = q[1], at = q[2], label = { 'Осмотреть', 'Look' }, act = function() return L.look(q[1], q[2]) end } end
 for c in ('abcdefghijklm'):gmatch('.') do ents[c] = { npc = 'folk', when = function() return false end } end -- L.ready puts people here
@@ -93,26 +93,26 @@ function L.ready(m) -- before the walk: things and people are put where they are
   end
 end
 return {
-  name = { 'Библиотечная', 'Bibliotechnaya' }, peace = true, home = true, walls = { 'tile', 'conc', 'metal' }, ceil = 'vault', start = 'Y', ready = L.ready, face = face, faces = FACES,
+  name = { 'Библиотечная', 'Bibliotechnaya' }, peace = true, home = true, verticalRail = true, walls = { 'tile', 'conc', 'metal' }, ceil = 'vault', start = 'Y', ready = L.ready, face = face, faces = FACES,
   about = { 'Твоя станция.', 'Your station.' },
   goal = { 'Это дом. Подойди к людям и вещам. Выход у платформы, на юге', 'This is home. Walk up to people and things. The way out is by the platform, in the south' },
   rooms = { B.MOD.radio[1], B.MOD.library[1], B.MOD.clinic[1], B.MOD.power[1], { 'Общий зал', 'The hall' }, B.MOD.shop[1], B.MOD.water[1], B.MOD.kitchen[1], { 'Платформа', 'The platform' } },
   plan = [[
 #######################
-#_A_B_#_D_E_#"I"J"#===#
-#__1_____2___""3""#===#
-#C__a_#G__b_#K""c"#===#
-#_____#_____#"""""#===#
-###_#####_#####"###===#
-#:M:N:#o...o#:P:Q:#===#
-#::4::...5...::6::#===#
-#O::d:#h.t.i#R::e:#===#
-#:::::#o.j.o#:::::#===#
-###:#####.#####:###===#
-#"S"U"#"W"X"#......===#
-#""7"""""8"""..9...===#
-#V""f"#Z""g"#..kl..=n=#
-#"""""#"""""#.m...p===#
+#_A_B_#_D_E_#"I"J"#.=,#
+#__1_____2___""3""#.=,#
+#C__a_#G__b_#K""c"#.=,#
+#_____#_____#"""""#.=,#
+###_#####_#####"###.=,#
+#:M:N:#o...o#:P:Q:#.=,#
+#::4::...5...::6::#.=,#
+#O::d:#h.t.i#R::e:#.=,#
+#:::::#o.j.o#:::::#.=,#
+###:#####.#####:###.=,#
+#"S"U"#"W"X"#.......=,#
+#""7"""""8"""..9....=,#
+#V""f"#Z""g"#..kl...n,#
+#"""""#"""""#.m...p.=,#
 ###############Y#######
 ]],
   zone = function(x, y) return math.min(2, y // 5) * 3 + math.min(2, x // 6) + 1 end, -- the rooms have no doors, so their borders are given

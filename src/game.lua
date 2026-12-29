@@ -5,8 +5,10 @@ local S -- the saved table
 local floor, min, max = math.floor, math.min, math.max
 function G.bind(s) S = s; G.S = s; local h = s and s.hero; if h then h.force, h.xf, h.nerve = h.force or 0, h.xf or 0, nil end end -- a save made before strength was a skill
 G.lang = 1
+function G.woman() local h = G.S and G.S.hero; return h and h.face and h.face:find('_f', 1, true) ~= nil or false end
 function G.L(t, p)
   local s = type(t) == 'table' and (t[G.lang] or t[1]) or t
+  if G.lang == 1 and s:find('|', 1, true) then local f = G.woman(); s = s:gsub('{([^{}|]*)|([^{}|]*)}', function(a, b) return f and b or a end) end -- {he|she}: the hero has the face that was chosen
   if p then s = s:gsub('{(%w+)}', function(k) local v = p[k]; return v ~= nil and tostring(type(v) == 'table' and G.L(v) or v) or nil end) end
   return s
 end
@@ -15,6 +17,7 @@ G.clamp = clamp
 
 -- ---- things: name, how many in a slot, price, kind ----
 G.ITEMS = {
+  hammer = { { 'Кувалда', 'Sledgehammer' }, 1, 18, 'tool' },
   food = { { 'Консервы', 'Canned food' }, 5, 4, 'use' }, water = { { 'Вода', 'Water' }, 5, 3, 'use' },
   medkit = { { 'Аптечка', 'First-aid kit' }, 2, 14, 'use' }, bandage = { { 'Бинт', 'Bandage' }, 5, 5, 'use' }, meds = { { 'Лекарства', 'Medicine' }, 5, 8, 'res' },
   parts = { { 'Детали', 'Parts' }, 8, 4, 'res' }, elec = { { 'Электроника', 'Electronics' }, 5, 8, 'res' }, rag = { { 'Ветошь и масло', 'Rags and oil' }, 5, 3, 'use' },
@@ -31,17 +34,39 @@ G.GUNS = {
   double = { { 'Двухстволка', 'Double-barrel' }, ammo = 'a12', mag = 2, dmg = { 10, 7, 4, 2, 1 }, acc = { 96, 90, 80, 66, 50 }, noise = 99, wall = 4, trace = 'spread', price = 60, wear = 2 },
   pump = { { 'Дробовик', 'Pump shotgun' }, ammo = 'a12', mag = 5, dmg = { 7, 5, 3, 2, 1 }, acc = { 94, 88, 78, 62, 46 }, noise = 99, wall = 3, trace = 'spread', price = 90, wear = 1.8, push = true },
   rifle = { { 'Винтовка', 'Rifle' }, ammo = 'a7', mag = 4, dmg = { 7, 8, 8, 8, 8 }, acc = { 70, 82, 88, 86, 82 }, noise = 99, wall = 2, trace = 'chip', price = 110, wear = 2.2, pierce = true },
+  -- what is swung: no noise, no cartridges; wall: how it breaks a cracked wall, chop: wooden things fall at once, heavy: strong ones too
+  machete = { { 'Мачете', 'Machete' }, dmg = { 4 }, acc = { 88 }, wall = 0, trace = 'scratch', price = 24, wear = 0, chop = true },
+  cleaver = { { 'Тесак', 'Cleaver' }, dmg = { 4 }, acc = { 90 }, wall = 0, trace = 'scratch', price = 18, wear = 0 },
+  crowbar = { { 'Монтировка', 'Crowbar' }, dmg = { 4 }, acc = { 82 }, wall = 1, trace = 'scratch', price = 26, wear = 0, chop = true, lever = true },
+  axe = { { 'Топор', 'Axe' }, dmg = { 6 }, acc = { 76 }, wall = 1, trace = 'chip', price = 38, wear = 0, chop = true },
+  pickaxe = { { 'Кирка', 'Pickaxe' }, dmg = { 5 }, acc = { 70 }, wall = 3, trace = 'chip', price = 34, wear = 0, chop = true, heavy = true },
+  -- what is shot; burst: how many cartridges go at once
+  snub = { { 'Малый револьвер', 'Snub revolver' }, ammo = 'a9', mag = 5, dmg = { 4, 3, 2, 1, 1 }, acc = { 90, 78, 60, 42, 30 }, noise = 5, wall = 1, trace = 'hole', price = 28, wear = .5 },
+  revolver = { { 'Револьвер', 'Revolver' }, ammo = 'a9', mag = 6, dmg = { 4, 4, 4, 3, 3 }, acc = { 88, 82, 74, 62, 50 }, noise = 8, wall = 1, trace = 'hole', price = 52, wear = .5 },
+  silenced = { { 'Тихий пистолет', 'Silenced pistol' }, ammo = 'a9', mag = 8, dmg = { 3, 3, 3, 2, 2 }, acc = { 88, 82, 74, 62, 48 }, noise = 2, wall = 1, trace = 'hole', price = 75, wear = 1.4 },
+  flare = { { 'Ракетница', 'Flare gun' }, ammo = 'a12', mag = 1, dmg = { 6, 6, 5, 4, 3 }, acc = { 80, 80, 72, 60, 48 }, noise = 99, wall = 1, trace = 'spread', price = 30, wear = 1, push = true },
+  smg = { { 'Автомат ПП', 'Submachine gun' }, ammo = 'a9', mag = 20, burst = 3, dmg = { 6, 5, 4, 2, 1 }, acc = { 88, 82, 70, 52, 36 }, noise = 99, wall = 1, trace = 'hole', price = 85, wear = 1.8 },
+  drum = { { 'ПП с диском', 'Drum gun' }, ammo = 'a9', mag = 35, burst = 5, dmg = { 8, 7, 5, 3, 2 }, acc = { 90, 82, 66, 48, 32 }, noise = 99, wall = 2, trace = 'hole', price = 105, wear = 2.4 },
+  lever = { { 'Карабин', 'Lever carbine' }, ammo = 'a7', mag = 6, dmg = { 6, 7, 7, 6, 5 }, acc = { 78, 84, 84, 78, 70 }, noise = 99, wall = 2, trace = 'chip', price = 95, wear = 1.2 },
+  auto = { { 'Автомат', 'Assault rifle' }, ammo = 'a7', mag = 12, burst = 2, dmg = { 9, 9, 8, 7, 6 }, acc = { 82, 84, 78, 70, 60 }, noise = 99, wall = 2, trace = 'chip', price = 130, wear = 1.8 },
+  crossbow = { { 'Арбалет', 'Crossbow' }, ammo = 'parts', mag = 1, dmg = { 7, 7, 6, 5, 3 }, acc = { 88, 86, 78, 66, 50 }, noise = 1, wall = 0, trace = 'chip', price = 70, wear = .8 },
 }
 -- what a thing is for, in a few words
 G.ABOUT = {
+  machete = { 'Тихо. Рубит ящики и мебель с удара', 'Quiet. Cuts crates and furniture at a blow' }, cleaver = { 'Тихий и точный, бьёт сильнее ножа', 'Quiet and sure, hits harder than the knife' },
+  crowbar = { 'Тихо отжимает запертые двери', 'Prises locked doors open without noise' }, axe = { 'Самый сильный удар. Рубит ящики', 'The hardest blow. Splits crates' }, pickaxe = { 'Быстро ломает треснувшие стены', 'Breaks cracked walls quickly' },
+  snub = { '9 мм. Вблизи. Почти не изнашивается', '9 mm. Close range. Hardly wears' }, revolver = { '9 мм. Надёжный, осечки редки', '9 mm. Reliable, seldom misfires' }, silenced = { '9 мм. Выстрел почти не слышен', '9 mm. The shot is hardly heard' },
+  flare = { '12 к. Отбрасывает врага', '12 ga. Knocks the enemy back' }, smg = { '9 мм. Очередь: 3 патрона', '9 mm. A burst of 3 rounds' }, drum = { '9 мм. Очередь: 5 патронов', '9 mm. A burst of 5 rounds' },
+  lever = { '7,62. Точный на любой дистанции', '7.62. Accurate at any range' }, auto = { '7,62. Очередь: 2 патрона', '7.62. A burst of 2 rounds' }, crossbow = { 'Бесшумный. Стреляет прутками из деталей', 'Silent. Shoots rods made of parts' },
+  hammer = { 'Удар по преграде рядом с тобой', 'Smash a nearby obstacle' },
   food = { 'Съесть: здоровье +4. Или отнести домой', 'Eat: health +4. Or take it home' }, water = { 'Выпить: здоровье +2. Или отнести домой', 'Drink: health +2. Or take it home' }, bandage = { 'Здоровье +3', 'Health +3' }, medkit = { 'Здоровье +8', 'Health +8' },
   meds = { 'Для больных на станции', 'For the sick at the station' }, parts = { 'Для ремонта и постройки', 'For repairs and building' }, elec = { 'Для постройки и приборов', 'For building and machines' }, rag = { 'Чистит оружие, которое в руках', 'Cleans the weapon in your hands' },
   token = { 'Деньги метро', 'Money of the metro' }, tea = { 'До завтра все проверки легче', 'Every check is easier until tomorrow' }, a9 = { 'Для пистолета', 'For the pistol' }, a12 = { 'Для двухстволки и дробовика', 'For the double-barrel and the pump gun' }, a7 = { 'Для винтовки', 'For the rifle' },
   filter = { 'Воздух на поверхности', 'Air for the surface' }, pick = { 'Открывает замки', 'Opens locks' }, book = { 'Для библиотеки', 'For the library' }, mask = { 'Без него наверх нельзя', 'You cannot go up without it' }, key = { 'Подходит к одной двери', 'Fits one door' }, coil = { 'Нужна дрезине', 'The trolley needs it' },
   serum = { 'Её ждут врачи', 'The medics wait for it' }, orders = { 'Его ждут военные', 'The military wait for it' }, seeds = { 'Из них вырастет огород', 'A garden will grow from them' }, tape = { 'Запись Голоса', 'A recording of the Voice' }, toy = { 'Кто-то обрадуется', 'Someone will be happy' },
 }
-G.ARMS = { 'knife', 'pistol', 'double', 'pump', 'rifle' }
-local SHORT = { rag = { 'Ветошь', 'Rags' }, a9 = { '9 мм', '9 mm' }, a12 = { '12 к.', '12 ga.' }, a7 = { '7,62', '7.62' }, filter = { 'Фильтр', 'Filter' }, tape = { 'Кассета', 'Tape' }, elec = { 'Электр.', 'Electr.' }, medkit = { 'Аптечка', 'First aid' }, mask = { 'Маска', 'Mask' }, toy = { 'Игрушка', 'Tram' }, coil = { 'Катушка', 'Coil' }, orders = { 'Приказ', 'Order' }, double = { 'Двухств.', 'Double' }, pump = { 'Дробовик', 'Pump gun' } }
+G.ARMS = { 'knife', 'pistol', 'double', 'pump', 'rifle', 'axe', 'machete', 'crowbar', 'cleaver', 'pickaxe', 'revolver', 'snub', 'flare', 'silenced', 'smg', 'drum', 'lever', 'auto', 'crossbow' }
+local SHORT = { rag = { 'Ветошь', 'Rags' }, a9 = { '9 мм', '9 mm' }, a12 = { '12 к.', '12 ga.' }, a7 = { '7,62', '7.62' }, filter = { 'Фильтр', 'Filter' }, tape = { 'Кассета', 'Tape' }, elec = { 'Электр.', 'Electr.' }, medkit = { 'Аптечка', 'First aid' }, mask = { 'Маска', 'Mask' }, toy = { 'Игрушка', 'Tram' }, coil = { 'Катушка', 'Coil' }, orders = { 'Приказ', 'Order' }, double = { 'Двухств.', 'Double' }, crowbar = { 'Ломик', 'Crowbar' }, snub = { 'Мал. рев.', 'Snub' }, silenced = { 'Тих. пист.', 'Silenced' }, smg = { 'Авт. ПП', 'SMG' }, drum = { 'ПП диск', 'Drum gun' }, lever = { 'Карабин', 'Carbine' }, auto = { 'Автомат', 'Rifle' }, pump = { 'Дробовик', 'Pump gun' } }
 function G.short(id) return SHORT[id] or G.name(id) end -- where a picture stands beside the name
 function G.name(id) return G.GUNS[id] and G.GUNS[id][1] or G.ITEMS[id][1] end
 
@@ -51,7 +76,7 @@ G.NEED = { 8, 20, 38, 62, 94, 135 }
 -- one of two at levels 2, 4 and 6
 G.PERKS = {
   force = { { 2, 'thick', { 'Толстая кожа', 'Thick skin' }, { 'Каждая рана в бою на 1 легче', 'Every wound in a fight is 1 lighter' }, 'porter', { 'Носильщик', 'Porter' }, { 'Ещё 2 места в рюкзаке', '2 more backpack slots' } },
-    { 4, 'blade', { 'Тихий клинок', 'Silent blade' }, { 'Нож из засады бьёт вдвое', 'A knife from ambush does double damage' }, 'breaker', { 'Крушитель', 'Breaker' }, { 'Нож ломает ящики и треснувшие стены', 'The knife breaks crates and cracked walls' } },
+    { 4, 'blade', { 'Тихий клинок', 'Silent blade' }, { 'Нож из засады бьёт вдвое', 'A knife from ambush does double damage' }, 'breaker', { 'Крушитель', 'Breaker' }, { 'Нож ломает дерево за один удар', 'Break wood with one knife strike' } },
     { 6, 'second', { 'Второе дыхание', 'Second wind' }, { 'Раз в день смертельная рана оставит 1 здоровья', 'Once a day a deadly wound leaves you 1 health' }, 'swift', { 'Вихрь', 'Whirlwind' }, { 'Убийство ножом не тратит ход', 'A kill with the knife takes no turn' } } },
   shoot = { { 2, 'steady', { 'Твёрдая рука', 'Steady hand' }, { 'Каждый выстрел точнее на 8 %', 'Every shot is 8 % more accurate' }, 'saver', { 'Бережливый', 'Thrifty' }, { 'Оружие изнашивается вдвое медленнее', 'Weapons wear half as fast' } },
     { 4, 'quick', { 'Скорый', 'Quick' }, { 'Зарядка не тратит ход', 'Reloading takes no turn' }, 'vital', { 'Точка', 'Vital spot' }, { 'Прицельный выстрел бьёт вдвое', 'An aimed shot does double damage' } },
@@ -67,10 +92,10 @@ G.PERKS = {
 -- who the hero was: a skill at level 2 with its perk, what is learnt faster, what comes hard
 G.PASTS = { 'loader', 'guard', 'fitter', 'teacher' }
 G.PAST = {
-  loader = { { 'Грузчик', 'Loader' }, 'force', 'porter', 'talk', { 'Таскал ящики на Складской. Говорить не любил, поднимал молча.', 'Carried crates at Skladskaya. Never liked talking, lifted in silence.' } },
-  guard = { { 'Охранник', 'Guard' }, 'shoot', 'steady', 'mech', { 'Стерёг кассы и сдавал нормативы в тире. Техники боится до сих пор.', 'Watched the ticket halls and passed the range tests. Still afraid of machines.' } },
-  fitter = { { 'Слесарь', 'Fitter' }, 'mech', 'scrap', 'force', { 'Чинил эскалаторы по ночам. Спина сорвана, зато руки помнят всё.', 'Mended escalators by night. A bad back, but the hands remember everything.' } },
-  teacher = { { 'Учитель', 'Teacher' }, 'talk', 'ear', 'shoot', { 'Двадцать лет объяснял литературу. Оружие впервые взял вчера.', 'Taught literature for twenty years. Held a gun for the first time yesterday.' } },
+  loader = { { 'Грузчик', 'Loader' }, 'force', 'porter', 'talk', { 'Таскал{|а} ящики на Складской. Говорить не любил{|а}, поднимал{|а} молча.', 'Carried crates at Skladskaya. Never liked talking, lifted in silence.' } },
+  guard = { { 'Охранник', 'Guard' }, 'shoot', 'steady', 'mech', { 'Стер{ёг|егла} кассы и сдавал{|а} нормативы в тире. Техники боится до сих пор.', 'Watched the ticket halls and passed the range tests. Still afraid of machines.' } },
+  fitter = { { 'Слесарь', 'Fitter' }, 'mech', 'scrap', 'force', { 'Чинил{|а} эскалаторы по ночам. Спина сорвана, зато руки помнят всё.', 'Mended escalators by night. A bad back, but the hands remember everything.' } },
+  teacher = { { 'Учитель', 'Teacher' }, 'talk', 'ear', 'shoot', { 'Двадцать лет объяснял{|а} литературу. Оружия в руках не держал{|а}.', 'Taught literature for twenty years. Never held a gun.' } },
 }
 function G.begin(id)
   local q, h = G.PAST[id], S.hero
@@ -125,14 +150,14 @@ function G.trait(k)
   if k == 'quiet' then local a, b = c'shots', c'turns'; return clamp(60 - floor(a * 900 / max(60, b)) + c'stealth' * 3, -100, 100) end
   if k == 'curious' then return clamp(c'notes' * 5 + c'secrets' * 10 + c'searched' - 20, -100, 100) end
 end
-G.PORTRAIT = { mercy = { { 'жёсткий', 'harsh' }, { 'милосердный', 'merciful' } }, honest = { { 'лживый', 'deceitful' }, { 'честный', 'honest' } }, quiet = { { 'шумный', 'loud' }, { 'тихий', 'quiet' } }, curious = { { 'прямой', 'direct' }, { 'любопытный', 'curious' } } }
+G.PORTRAIT = { mercy = { { 'жёстк{ий|ая}', 'harsh' }, { 'милосердн{ый|ая}', 'merciful' } }, honest = { { 'лжив{ый|ая}', 'deceitful' }, { 'честн{ый|ая}', 'honest' } }, quiet = { { 'шумн{ый|ая}', 'loud' }, { 'тих{ий|ая}', 'quiet' } }, curious = { { 'прям{ой|ая}', 'direct' }, { 'любопытн{ый|ая}', 'curious' } } }
 function G.portrait()
   local out = {}
   for _, k in ipairs { 'mercy', 'honest', 'quiet', 'curious' } do
     local v = G.trait(k)
     if v >= 25 then out[#out + 1] = G.L(G.PORTRAIT[k][2]) elseif v <= -25 then out[#out + 1] = G.L(G.PORTRAIT[k][1]) end
   end
-  return #out > 0 and table.concat(out, ', ') or G.L { 'пока непонятный', 'hard to read so far' }
+  return #out > 0 and table.concat(out, ', ') or G.L { 'пока непонятн{ый|ая}', 'hard to read so far' }
 end
 
 -- ---- skills ----
@@ -177,15 +202,15 @@ function G.hurt(n) if S.dev and S.fl.god then return end; local h = S.hero; h.hp
 function G.rested() S.fl.fresh = S.day end -- tea or an armchair: every check is easier till the end of the day
 
 -- ---- the backpack: slots { id, n } or a weapon { id, condition, loaded } ----
-function G.room() return 12 + (G.perk('bag') and 4 or 0) + (G.perk('porter') and 2 or 0) end
+function G.room() return (S.dev and 27 or 12) + (G.perk('bag') and 4 or 0) + (G.perk('porter') and 2 or 0) end
 function G.trial() -- the mode for a look around: everything is there and nothing runs out
   S.dev = true; S.fl.god = true
   local h, b = S.hero, S.base
   h.force, h.shoot, h.mech, h.talk, h.xf, h.xs, h.xm, h.xt = 6, 6, 6, 6, 135, 135, 135, 135
   for _, list in pairs(G.PERKS) do for _, q in ipairs(list) do h.pk[q[2]] = true; h.pk[q[5]] = true end end
   h.air = 120; h.bag = {}
-  for _, id in ipairs { 'pistol', 'double', 'pump', 'rifle' } do G.give(id, G.GUNS[id].mag, 100) end
-  for _, e in ipairs { { 'a9', 24 }, { 'a12', 16 }, { 'a7', 12 }, { 'medkit', 2 }, { 'bandage', 5 }, { 'food', 5 }, { 'water', 5 }, { 'filter', 3 }, { 'pick', 5 }, { 'rag', 5 }, { 'mask', 1 } } do G.give(e[1], e[2]) end
+  for _, id in ipairs(G.ARMS) do if id ~= 'knife' then G.give(id, G.GUNS[id].mag, 100) end end
+  for _, e in ipairs { { 'a9', 24 }, { 'a12', 16 }, { 'a7', 12 }, { 'medkit', 2 }, { 'bandage', 5 }, { 'food', 5 }, { 'water', 5 }, { 'filter', 3 }, { 'pick', 5 }, { 'rag', 5 }, { 'parts', 8 }, { 'mask', 1 } } do G.give(e[1], e[2]) end
   h.hand = 'pistol'
   for _, k in ipairs { 'food', 'water', 'meds', 'parts', 'elec', 'token' } do b[k] = 99 end
   b.mood = 80; h.hp = G.maxhp()
@@ -196,14 +221,15 @@ function G.has(id, n)
   if n then return t >= n end
   return t
 end
-function G.gun(id) for _, s in ipairs(S.hero.bag) do if s[1] == id then return s end end end
+function G.own(id) for _, s in ipairs(S.hero.bag) do if s[1] == id then return s end end end
+function G.gun(id) return G.GUNS[id] and G.GUNS[id].ammo and G.own(id) or nil end -- what is loaded and cleaned; an axe is not
 function G.give(id, n, c) -- returns how many did not fit
   local bag = S.hero.bag
   if G.GUNS[id] then
-    if G.gun(id) then S.base.store.parts = (S.base.store.parts or 0); return 1 end
+    if G.own(id) then S.base.store.parts = (S.base.store.parts or 0); return 1 end
     if #bag >= G.room() then return 1 end
     bag[#bag + 1] = { id, c or 60, n or 0 }
-    if S.hero.hand == 'knife' then S.hero.hand = id end
+    if S.hero.hand == 'knife' and G.GUNS[id].ammo then S.hero.hand = id end
     return 0
   end
   local stack = G.ITEMS[id][2]
@@ -211,7 +237,7 @@ function G.give(id, n, c) -- returns how many did not fit
   while n > 0 and (#bag < G.room() or G.ITEMS[id][4] == 'key') do local k = min(n, stack); bag[#bag + 1] = { id, k }; n = n - k end
   return n
 end
-local FREE = { a9 = true, a12 = true, a7 = true, filter = true, pick = true, rag = true, bandage = true, medkit = true } -- never run out in the mode for a look around
+local FREE = { parts = true, a9 = true, a12 = true, a7 = true, filter = true, pick = true, rag = true, bandage = true, medkit = true } -- never run out in the mode for a look around
 function G.take(id, n)
   n = n or 1
   if G.has(id) < n then return false end
@@ -235,7 +261,7 @@ function G.put(id, n) if RES[id] then S.base[id] = max(0, S.base[id] + n) else S
 function G.use(id) -- something eaten, bandaged, cleaned; returns a line or nil when it makes no sense
   local h = S.hero
   if not G.has(id, 1) then return end
-  if id == 'food' then if h.hp >= G.maxhp() then return nil, { 'Ты не голоден', 'You are not hungry' } end; G.take(id); G.heal(4); G.count('ate'); return { 'Поел. Здоровье +4', 'You eat. Health +4' }
+  if id == 'food' then if h.hp >= G.maxhp() then return nil, { 'Ты не голод{ен|на}', 'You are not hungry' } end; G.take(id); G.heal(4); G.count('ate'); return { 'Поел. Здоровье +4', 'You eat. Health +4' }
   elseif id == 'water' then if h.hp >= G.maxhp() then return nil, { 'Пить не хочется', 'You are not thirsty' } end; G.take(id); G.heal(2); return { 'Попил. Здоровье +2', 'You drink. Health +2' }
   elseif id == 'tea' then if S.fl.fresh == S.day then return nil, { 'Ты и так бодр', 'You are fresh enough' } end; G.take(id); G.rested(); return { 'Чай. До завтра всё даётся легче', 'Tea. Everything is easier until tomorrow' }
   elseif id == 'bandage' then if h.hp >= G.maxhp() then return nil, { 'Раны не беспокоят', 'No wounds to bandage' } end; G.take(id); G.heal(3); return { 'Перевязал рану. Здоровье +3', 'Bandaged. Health +3' }

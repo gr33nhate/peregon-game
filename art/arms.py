@@ -106,16 +106,62 @@ def grip(m,knife):
     m.t,m.R = origin,axes
 
 
-def held(name):
+ACTION = {
+    'knife': ((4,-5,-41),(18,58,-18)),
+    'pistol': ((8,-7,-30),(11,8,-11)),
+    'double': ((12,-10,-40),(10,6,-10)),
+    'pump': ((12,-10,-41),(9,6,-10)),
+    'rifle': ((11,-11,-43),(7,7,-6)),
+}
+
+
+def kick(name):  # a blow falls forward and to the left; a shot throws the barrel up
+    (x,y,z),(a,b,c) = arsenal.ITEMS[name][1:3]
+    return ((x-6,y+6,z-3),(a-22,b+18,c+6)) if name in arsenal.MELEE else ((x,y+1.6,z+3),(a+8,b+1,c-4))
+
+
+def flash(name, ink, mask):
+    # Project the actual barrel tip. Flames and sparks are behind the weapon.
+    if name in arsenal.ITEMS:
+        at,angles=kick(name)
+        depth,level=-arsenal.ITEMS[name][3][0]+1,1.3
+        power={'flare':80,'drum':72,'auto':70,'lever':62,'smg':58,'revolver':52,'snub':46,'silenced':17}[name]
+    else:
+        at,angles=ACTION[name]
+        depth,level,power={'pistol':(16,1.5,48),'double':(52,1.2,79),
+                           'pump':(51,1.6,71),'rifle':(62,1.1,56)}[name]
+    x,y,z=rot(*angles) @ np.array([0,level,-depth])+at
+    x,y=W/2-425*x/z,H/2+425*y/z
+    v,u=np.mgrid[:H,:W]
+    rng=np.random.default_rng(depth)
+    dx,dy=(u-x)/power,(v-y)/power
+    angle=np.arctan2(dy,dx)
+    radius=np.hypot(dx,dy)
+    ray=np.zeros_like(radius)
+    for a in (-2.94,-2.47,-2.16,-1.89,-1.37,-.75,-.21,.28,2.55):
+        diff=np.arctan2(np.sin(angle-a),np.cos(angle-a))
+        ray+=rng.uniform(.42,1.15)*np.exp(-(diff/rng.uniform(.026,.095))**2)
+    light=.42+ray-radius+.045*np.sin(angle*13)+rng.normal(0,.035,radius.shape)
+    sparks=np.zeros_like(mask)
+    for _ in range(36):
+        a,l=rng.uniform(-3.4,.35),rng.uniform(.52,1.44)
+        t=dx*np.cos(a)+dy*np.sin(a)
+        sparks |= (np.abs(t-l)<rng.uniform(.02,.12)) & (np.abs(dx*np.sin(a)-dy*np.cos(a))<.016)
+    white=((light>0)|sparks) & ~mask
+    border=outline(white,1)&~white&~mask
+    return ink|border,mask|white|border
+
+
+def held(name,action=False):
     m = Model()
     M.gunskins(m)
     m.skin('sleeve',.16,.04,.07,1.2)
     m.skin('hide',.245,.36,.035,2.1)
     m.skin('stitch',.84,.08)
     if name in arsenal.ITEMS:
-        at, turn = arsenal.ITEMS[name][1:3]
+        at, turn = kick(name) if action else arsenal.ITEMS[name][1:3]
     else:
-        at, turn = POSE[name]
+        at, turn = (ACTION if action else POSE)[name]
     m.R,m.t = rot(*turn),np.array(at,float)
     if name in arsenal.ITEMS:
         arsenal.draw(m,name)
@@ -151,6 +197,7 @@ def held(name):
     l,a = m.shoot(W,H,(0,0,0),(0,0,-1),f=425,far=140,size=54,
                   lamp=(-15,24,-16),back=(.65,.8,-.5),ss=3,parts=.01,pen=1)
     i,b = printed(l,a)
+    if action and name != "knife" and name not in arsenal.MELEE and name != "crossbow": return flash(name,i,outline(b,1))
     return i,outline(b,1)
 
 

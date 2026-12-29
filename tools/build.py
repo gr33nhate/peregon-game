@@ -10,7 +10,7 @@ from lupa.lua55 import LuaRuntime
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / 'art'), str(ROOT / 'tools')]
-import actors, blocks, comics, station, xtpack  # noqa: E402
+import letters, actors, blocks, comics, station, xtpack, navigation  # noqa: E402
 
 PKG, KEEP = ROOT / 'build/pkg', ROOT / 'build/art'
 STATIONS = [p.stem[3:] for p in sorted((ROOT / 'src').glob('st_*.lua'))]
@@ -38,7 +38,7 @@ def needed():  # faces, floors and ceilings of all the stations
     ask = L.execute("""local G = require('game'); G.new(5); G.lang = 1; require('base').start(); local P = require('place'); require('raid')
       return function(id) local out = {}; for f in pairs(P.faces(id)) do out[#out + 1] = f end; local m = P.build(id); local fl = {}; for _, f in pairs(m.floor) do fl[f] = true end; for f in pairs(fl) do out[#out + 1] = 'floor:' .. f end
       out[#out + 1] = m.d.walls[1]; return table.concat(out, ' ') end""")
-    out = {'house', 'gate', 'floor:conc', 'ceil:ceil', 'ceil:vault', 'ceil:sky'}
+    out = {'house', 'gate', 'floor:conc', 'ceil:ceil', 'ceil:vault', 'ceil:sky', 'ceil:high', 'tile+escape', 'floor:road', 'floor:soil', 'floor:water', 'fence'}
     for s in STATIONS: out |= set(ask(s).split())
     return sorted(out)
 
@@ -49,8 +49,7 @@ def _piece(job):
     kind, _, k = name.rpartition(':'); b = {'': blocks.make_face, 'floor': blocks.make_floor, 'ceil': blocks.make_ceiling}[kind](k); f.write_bytes(b); return name, b
 
 
-def text(raw):  # lines of text no longer than the reader allows
-    n = 1
+def text(raw, n=1):  # lines of text no longer than the reader allows
     while True:
         k = -(-len(raw) // n); s = [base64.b64encode(zlib.compress(raw[i:i + k], 9)) for i in range(0, len(raw), k)]
         if max(map(len, s)) < 65000: return b'\n'.join(s) + b'\n', len(s)
@@ -70,25 +69,29 @@ def cutout(ink, m, x, y):  # the byte 30 is the middle of the view
     return rows + np.packbits(m, axis=1).tobytes() + np.packbits(ink, axis=1).tobytes(), m.shape[1] // 8, m.shape[0], (240 + x - pad) // 8, y
 
 
+GLYPHS = {}
 def pictures():
     KEEP.mkdir(parents=True, exist_ok=True); seal = hashlib.sha256((ROOT / 'art/blocks.py').read_bytes() + (ROOT / 'art/textures.py').read_bytes() + (ROOT / 'art/press.py').read_bytes()).hexdigest()[:10]
     with mp.Pool(min(8, max(1, mp.cpu_count() - 2))) as pool:
         out = {k: (b, 0, 0, 0, 0) for k, b in pool.imap_unordered(_piece, [(n, seal) for n in needed()], 2)}
     spr, _, sheet = actors.build()
     for k, v in spr.items(): out[k] = cutout(*v)
-    a = np.asarray(sheet, bool); out['sheet'] = np.packbits(a, axis=1).tobytes(), a.shape[1] // 8, a.shape[0], 0, 0
+    caps, where = letters.sheet(); GLYPHS['glyphs.lua'] = letters.lua(where, len(sheet)).encode()
+    a = np.asarray(np.vstack([sheet, caps]), bool); out['sheet'] = np.packbits(a, axis=1).tobytes(), a.shape[1] // 8, a.shape[0], 0, 0
     pics, cuts, props = station.kept()
     for k, (i, m, x, y) in cuts.items(): out[k] = cutout(i, m, x - 240, y)
     for k, (l, a) in props.items():
         for f in range(1, 6): out[k + str(f)] = cutout(*actors.distance(l, a, f, 1.0, gain=1 + f * .07))
-    for k, a in {**comics.build(), **pics}.items(): assert a.shape[1] == 480, k; out[k] = np.packbits(np.asarray(a, bool), axis=1).tobytes(), 60, a.shape[0], 0, 0
+    for k, a in {**comics.build(), **pics, **navigation.pictures()}.items(): assert a.shape[1] == 480, k; out[k] = np.packbits(np.asarray(a, bool), axis=1).tobytes(), 60, a.shape[0], 0, 0
+    for f in sorted((ROOT / 'art/post').glob('*.png')):  # the view of every station for the map of the line: made by art/postcards.py
+        a = np.asarray(Image.open(f).convert('L')) < 128; assert a.shape[1] == 480, f; out['post_' + f.stem] = np.packbits(a, axis=1).tobytes(), 60, a.shape[0], 0, 0
     return out
 
 
 def data(pics):
     files, body, n, lua = {}, b'', 1, '-- Made by tools/build.py: file, start, width in bytes, height, left byte, top, lines. One string and not a table: a table of so many small tables takes five times more memory.\nreturn [[\n'
     for name in sorted(pics):
-        raw, *m = pics[name]; s, k = text(raw)
+        raw, *m = pics[name]; s, k = text(raw, 4 if name == 'sheet' else 1)
         if len(body) + len(s) > 250000: files[f'p{n:02d}.txt'] = body; body = b''; n += 1
         lua += f'{name} p{n:02d}.txt {len(body)} {" ".join(str(int(v)) for v in m)} {k}\n'; body += s
     files[f'p{n:02d}.txt'] = body
@@ -138,7 +141,7 @@ def main():
     man = json.loads((ROOT / 'src/manifest.json').read_text())
     man['data_files'] = xtpack.list_data_files(sorted(files.items()))
     code = {p.name: p.read_bytes() for p in sorted((ROOT / 'src').glob('*.lua'))}
-    code['pics.lua'] = index.encode()
+    code['pics.lua'] = index.encode(); code.update(GLYPHS)
     if PKG.exists(): shutil.rmtree(PKG)
     (PKG / 'data').mkdir(parents=True); (PKG / 'assets').mkdir()
     (PKG / 'manifest.json').write_text(json.dumps(man, ensure_ascii=False, indent=2))
@@ -151,7 +154,7 @@ def main():
     local = {k: v for k, v in man.items() if k not in ('app_icon_s', 'app_icon_l')}  # here the icon has a section of its own
     xtpack.validate_manifest(local, 'manifest.json')
     pkg, _ = xtpack.build_container(local, xtpack.device_pubkey(), body, sorted(files.items()), xtpack.build_xtab([('app_icon_s', xic(icons['icon_s']))]))
-    out = ROOT / f'Depot17-{man["version"]}.xtapp'; out.write_bytes(pkg)
+    out = (ROOT if 'release' in sys.argv else ROOT / 'build') / f'Depot17-{man["version"]}.xtapp'; out.write_bytes(pkg)  # drafts stay in build/: what lies in the root goes to the reader
     z = studio_zip(man, code, files, icons); (ROOT / 'build/Depot17-studio.zip').write_bytes(z)
     print(f'{len(pics)} pictures, data {sum(map(len, files.values())) / 1e6:.1f} MB in {len(files)} files, code {sum(map(len, code.values()))} bytes')
     print(f'{out.name} {len(pkg) / 1e6:.2f} MB, build/Depot17-studio.zip {len(z) / 1e6:.2f} MB')

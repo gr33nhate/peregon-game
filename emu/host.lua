@@ -75,11 +75,16 @@ function g:image(img, x, y, o)
   local s = o.src or { x = 0, y = 0, w = img.width, h = img.height }
   if s.x < 0 or s.y < 0 or s.w < 1 or s.h < 1 or s.x + s.w > img.width or s.y + s.h > img.height then bad('src outside the image') end
   for _, k in ipairs { 'x', 'y', 'w', 'h' } do int(s[k], 'src') end
-  op('image', img.id, int(x, 'image x'), int(y, 'image y'), s.x, s.y, s.w, s.h, o.w or s.w, o.h or s.h)
+  op('image', img.id, int(x, 'image x'), int(y, 'image y'), s.x, s.y, s.w, s.h, o.w or s.w, o.h or s.h, o.invert and 1 or 0)
+end
+function g:pattern(x, y, w, h, o)
+  o = o or {}
+  if o.kind and o.kind ~= 'dot' and o.kind ~= 'line' and o.kind ~= 'cross' then bad('pattern kind') end
+  op('pattern', int(x, 'pattern x'), int(y, 'pattern y'), int(w, 'pattern w'), int(h, 'pattern h'), o.kind or 'dot', int(o.density or 50, 'density'), o.color or 15)
 end
 
 local keys = { up = true, down = true, back = true }
-local ctx = { state = {}, api = { major = 2, minor = 42 }, capabilities = { reader = true }, screen = { width = WIDTH, height = HEIGHT, gray_levels = 2 } }
+local ctx = { state = {}, api = { major = 2, minor = 42 }, capabilities = { reader = true, pattern = true }, screen = { width = WIDTH, height = HEIGHT, gray_levels = 2 } }
 ctx.input = { keys = keys }
 ctx.fonts = {}
 function ctx.fonts:size(px, sample)

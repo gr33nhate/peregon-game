@@ -3,31 +3,33 @@ local B = require('base')
 local say = Kit.say
 return {
   name = { 'Складская', 'Skladskaya' }, walls = { 'tile', 'brick', 'metal' }, ceil = 'vault', start = 'A',
-  about = { 'Соседи ушли, склады остались. Там еда, детали и, говорят, оружие дежурного.', 'The neighbours left, the stores stayed. Food, parts and, they say, the duty officer\'s gun.' },
-  goal = function() return (P.used('S') or P.st.way) and { 'Ворота на Речную открыты. Они на восточном конце платформы', 'The gate to Rechnaya is open, at the east end of the platform' } or P.used('Q') and { 'Генератор гудит. Включи рубильник в дежурной', 'The generator hums. Throw the switches in the duty room' } or { 'Найди генератор в южных мастерских', 'Find the generator in the southern workshops' } end,
+  goal = function() return (P.used('S') or P.st.way) and { 'Ворота на Речную открыты. Они на восточном конце платформы', 'The gate to Rechnaya is open, at the east end of the platform' } or P.used('Q') and { 'Генератор гудит. Включи рубильники в дежурной', 'The generator hums. Throw the switches in the duty room' } or { 'Найди генератор в южных мастерских', 'Find the generator in the southern workshops' } end,
+  rel = { [1] = 'miner', [2] = 'gear', [7] = 'clock' },
   rooms = { { 'Платформа', 'Platform' }, { 'Северный коридор', 'North corridor' }, { 'Продуктовый склад', 'Food store' }, { 'Склад деталей', 'Parts store' }, { 'Дежурная', 'Duty room' }, { 'Раздевалка', 'Locker room' }, { 'Мастерская', 'Workshop' }, { 'Замурованная комната', 'Walled-up room' }, { 'Кладовка', 'Pantry' } },
   plan = [[
 ##s##s###########k##S##y##z###
 #,,,,,,#,,,,,,,,,,,|,#______@#
-#,c,3,,+,,,b,4,,,,c,,+___5_u_#
+#,c,3G,+,,,b,4,,,,c,,+___5_u_#
 #,,,,c,#,,c,,,,,,,,,,#V_q__N_#
 #####+#########+#########+####
 #,,,,,,,,,,,,,,2,,,,,,,,,,,,,#
 #,,r,,,,,,,,,,,,,,,,,,,,,,d,,#
 ####+#######j###+##j#####+####
-#============================#
+#.........h........h.........#
 #...?..o>>...o......o.....o..#
-A...1.....h........h..c...m..E
+A...1.................c...m..E
 #......o.....o......o>>.?.o..#
 #=====TTTTTTTTT=====c========#
 ####+###########+####!####+###
 #,,,,,,#,^,,,,,,,,#___#,,,,,,#
 #,6,,,,L,,,,7,,,,,#_8_#,,9,,,#
-k,,,,,,#,,,Q,,,b,,#_C_#,Z,,,,#
+k,,,,,,#,B,Q,,,b,,#_C_#,Z,,,,#
 k,,,,r,#,,,,,,,,,,#####,c,,c,#
 ####k############s##z###s##s##
 ]],
   ents = {
+    G = { gun = 'cleaver', c = 100 },
+    B = { gun = 'crowbar', c = 100 },
     c = { prop = 'crate', loot = 'tech' },
     A = { exit = 'home' },
     E = { exit = 'rechnaya', at = 'A', need = function() return P.used('S') or P.st.way end, ways = {

@@ -21,11 +21,42 @@ local COMMON = {
 }
 P.SOLID = setmetatable({ van=true, jeep=true, wagon=true, birch=true, pine=true, shrub=true, railguard=true,  bin = true, tv = true, fan = true, chair = true, extinguisher = true,  crate = true, barrel = true, column = true, table = true, bed = true, genset = true, bench = true, car = true, tree = true, trolley = true, plants = true, lamp = true }, { __index = function(_, k) return k:sub(1, 3) == 'it_' and k ~= 'it_none' end })
 
+local yards = require('surface')
 local built = {}
+function P.hall(m,i)
+  local room=m.d.home and m.room[i] or m.area[i]
+  if m.d.home then return room==5 or room==9 end
+  if m.id=='intro' then return false end
+  return not m.d.outside and (room==1 or (m.id=='depo' or m.id=='botanika') and room==5)
+end
 -- plan -> cells: { solid, face, floor, thing, room }
+-- Sculptures in the walls: every place has its own, so that places can be told apart. They stand opposite doors first, then at even steps.
+local function carve(m)
+  local d, W, plain, taken = m.d, m.w, {}, {}
+  m.rel = {}
+  for k = 1, 3 do plain[d.walls[k]] = k < 3 or d.walls[k] ~= 'train' end
+  local function near(i, r) for q, _ in pairs(taken) do if math.abs((q - 1) % W - (i - 1) % W) + math.abs((q - 1) // W - (i - 1) // W) < r then return true end end end
+  for pass = 1, 2 do
+    for i = 1, W * m.h do
+      if m.cell[i] == 1 and not m.ent[i] and plain[m.face[i]] and not taken[i] then
+        for k = 1, 4 do
+          local s = DX[k] + DY[k] * W
+          local q = i + s
+          local name = m.cell[q] == 0 and not m.ent[q] and d.rel[m.room[q]]
+          if name and (i - 1) % W + DX[k] >= 0 then
+            local a, n = q, 0
+            while m.cell[a] == 0 do a, n = a + s, n + 1 end
+            local good = pass == 1 and (m.cell[a] == 2 or m.cell[a] == 3) and n >= 2 or pass == 2 and ((i - 1) % W + (i - 1) // W * 2) % 4 == 1
+            if good and not near(i, pass == 1 and 3 or 4) then m.rel[i] = { [m.room[q]] = 'stone+rel_' .. name }; taken[i] = true; break end
+          end
+        end
+      end
+    end
+  end
+end
 function P.build(id)
   if built[id] then return built[id] end
-  local d = type(id) == 'table' and id or require('st_' .. id)
+  local d = type(id) == 'table' and id or id:sub(1,5)=='yard_' and yards.plan(id:sub(6)) or require('st_' .. id)
   local m = { id = id, d = d, cell = {}, floor = {}, face = {}, ent = {}, at = {}, rooms = {}, room = {}, seeds = {} }
   local rows = {}
   for l in d.plan:gmatch('[^\n]+') do rows[#rows + 1] = l end
@@ -77,19 +108,33 @@ function P.build(id)
       end
     end
   end
-  for _, s in ipairs(m.seeds) do -- a room: everything reached from its number without a door
-    local list, n = { s[2] }, 1
+  -- a room is what is nearer to its number than to the others, up to the doors; an area is all of it together: it has one ceiling
+  m.area = {}
+  local list, n = {}, 1
+  for _, s in ipairs(m.seeds) do
     m.rooms[s[1]] = { at = s[2], name = d.rooms[s[1] == 0 and 10 or s[1]] }
-    m.room[s[2]] = s[1]
+    m.room[s[2]] = s[1]; list[#list + 1] = s[2]
+  end
+  while list[n] do
+    for k = 1, 4 do
+      local q = list[n] + DX[k] + DY[k] * W
+      if m.cell[q] == 0 and not m.room[q] then m.room[q] = m.room[list[n]]; list[#list + 1] = q end
+    end
+    n = n + 1
+  end
+  for _, s in ipairs(m.seeds) do if not m.area[s[2]] then
+    m.area[s[2]] = s[1]; list, n = { s[2] }, 1
     while list[n] do
       for k = 1, 4 do
         local q = list[n] + DX[k] + DY[k] * W
-        if m.cell[q] == 0 and not m.room[q] then m.room[q] = s[1]; list[#list + 1] = q end
+        if m.cell[q] == 0 and not m.area[q] then m.area[q] = s[1]; list[#list + 1] = q end
       end
       n = n + 1
     end
-  end
+  end end
   if d.zone then for i in pairs(m.cell) do m.room[i] = d.zone((i - 1) % W, (i - 1) // W) end end
+  yards.add(m)
+  if d.rel then carve(m) end
   built = { [id] = m }
   return m
 end
@@ -180,9 +225,16 @@ function P.block(i) -- does it stop a step: walls and big things
   local e = P.ent(i)
   return e ~= nil and (e.npc ~= nil or e.prop ~= nil and P.SOLID[e.prop] == true and (P.damage(i) < 2 or e.prop == 'car' or e.prop == 'jeep' or e.prop == 'van' or e.prop == 'wagon' or e.prop == 'trolley' or e.prop == 'genset'))
 end
+function P.share() -- how much of the place has been seen, in hundredths
+  local n, all = 0, 0
+  for i in pairs(P.m.room) do all = all + 1; if P.seen[i] then n = n + 1 end end
+  return n * 100 // math.max(1, all)
+end
 function P.face(i, here) -- here: the room from which one looks
   if P.m.d.face then local f = P.m.d.face(P.m, i, here); if f then return f end end
   local f, e = P.m.face[i], P.m.ent[i]
+  local rel = P.m.rel and P.m.rel[i]
+  if rel and rel[here] then return rel[here] end
   if e and e.d.wall and not (e.d.when and not e.d.when()) then local w = e.d.wall; if P.st.used[K[i]] and AFTER[w] then w = AFTER[w] end; return f .. '+' .. w end
   return f
 end
@@ -197,6 +249,15 @@ function P.faces(id)
     if f == 'train_cab' then out.train = true end
     if e and e.d.wall then out[f .. '+' .. e.d.wall] = true; if AFTER[e.d.wall] then out[f .. '+' .. AFTER[e.d.wall]] = true end; if e.d.when then out[f] = true end else out[f] = true end
   end
+  if not m.d.outside then
+    local high={}
+    out[m.d.walls[1]]=true
+    for name in pairs(out) do
+      if name~='house' and name:sub(1,5)~='train' then high['hall_'..name]=true end
+    end
+    for name in pairs(high) do out[name]=true end
+  end
+  for i, r in pairs(m.rel or {}) do for room, name in pairs(r) do out[(P.hall(m, m.rooms[room].at) and 'hall_' or '') .. name] = true end end
   return out
 end
 

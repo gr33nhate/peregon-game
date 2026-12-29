@@ -14,7 +14,7 @@ B.MOD = {
   clinic = { { 'Лазарет', 'Clinic' }, { 'Лечит людей и тебя, запас здоровья больше', 'Heals people and you, more health' } },
   shop = { { 'Мастерская', 'Workshop' }, { 'Ремонт оружия до большего предела, патроны', 'Better weapon repairs, cartridges' } },
   library = { { 'Библиотека', 'Library' }, { 'Настроение и опыт по вечерам', 'Morale and evening experience' } },
-  radio = { { 'Радиоузел', 'Radio room' }, { 'Вести со станций, Голос по вечерам', 'News of the stations, the Voice at night' } },
+  radio = { { 'Радиоузел', 'Radio room' }, { 'Вести со станций, голоса линии по вечерам', 'News of the stations, voices of the line at night' } },
 }
 B.COST = { { parts = 6, elec = 1 }, { parts = 11, elec = 2 }, { parts = 18, elec = 5 } }
 -- name, trade, how good at it, trait
@@ -33,7 +33,7 @@ B.ITEM = {
   clinic = { { { 'Койка', 'Bed' }, { 'За ночь заживает больше ран', 'More wounds heal overnight' } }, { { 'Аптечный шкаф', 'Medicine cabinet' }, { 'Лекарство раз в три дня', 'Medicine every third day' } }, { { 'Операционная', 'Operating table' }, { 'Если упадёшь в тоннеле, шансов больше', 'A better chance if you fall in a tunnel' } } },
   shop = { { { 'Верстак', 'Workbench' }, { 'Оружие чинится лучше', 'Weapons are repaired better' } }, { { 'Станок', 'Lathe' }, { 'Любая постройка дешевле', 'Everything you build is cheaper' } }, { { 'Пресс', 'Cartridge press' }, { 'Два патрона для ружья каждый день', 'Two shotgun shells every day' } } },
   library = { { { 'Полки', 'Bookshelves' }, { 'Есть что почитать вслух', 'There is something to read aloud' } }, { { 'Стол для чтения', 'Reading table' }, { 'Каждый вечер немного опыта в словах', 'A little experience in words every evening' } }, { { 'Кресло и лампа', 'Armchair and lamp' }, { 'Опыт каждый вечер в самом слабом умении', 'Evening experience in your weakest skill' } } },
-  radio = { { { 'Приёмник', 'Receiver' }, { 'Ловит Голос по вечерам', 'Catches the Voice in the evenings' } }, { { 'Передатчик', 'Transmitter' }, { 'Торговцы заходят чаще', 'Traders call more often' } }, { { 'Карта тоннелей', 'Map of the tunnels' }, { 'План новой станции известен заранее', 'The plan of a new station is known beforehand' } } },
+  radio = { { { 'Приёмник', 'Receiver' }, { 'Ловит голоса линии по вечерам', 'Catches voices of the line in the evenings' } }, { { 'Передатчик', 'Transmitter' }, { 'Торговцы заходят чаще', 'Traders call more often' } }, { { 'Карта тоннелей', 'Map of the tunnels' }, { 'План новой станции известен заранее', 'The plan of a new station is known beforehand' } } },
 }
 function B.mask(m) return m[3] or (1 << m[1]) - 1 end
 function B.has(mod, i) return B.mask(base().mods[mod]) & (1 << i - 1) ~= 0 end
@@ -128,6 +128,9 @@ function B.day(rest)
   if B.has('shop', 3) and B.output('power') > .3 then G.put('a12', 2) end
   if B.has('clinic', 2) and S.day % 3 == 0 then add('meds', 1) end
   if B.has('library', 2) then G.xp('talk', 1) end
+  -- those without a place walk the near tunnels and bring what can be unscrewed: a base can always be repaired, slowly
+  local free = 0; for _, k in ipairs(B.list()) do local f = b.folk[k]; if not f.post and not f.sick and B.FOLK[k][4] ~= 'child' then free = free + 1 end end
+  if (b.low or 0) < 2 then add('parts', min(2, (free + 1) // 2) + (S.day % 2 == 0 and 1 or 0)); if S.day % 4 == 0 then add('elec', 1) end end
   if S.fl.pact_med then add('meds', 1) end
   if S.fl.pact_mil then G.put('a7', 1) end
   -- what people feel: every reason is counted, none is hidden
@@ -171,13 +174,13 @@ E.theft = { gap = 6, w = function(b) return (b.food < B.mouths() and 25 or 0) + 
   if not id then return end
   local n = (B.has('kitchen', 2) and 1 or 2) + G.rnd(2); G.put('food', -n)
   return { who = id, p = { n = B.name(id), k = n }, t = { 'Из кладовой пропало консервов: {k}. Крошки ведут к койке. {n} не смотрит в глаза.', 'Cans missing from the store: {k}. The crumbs lead to a bunk. {n} will not meet your eye.' }, o = {
-    { t = { 'Поговорить наедине', 'Talk in private' }, k = { 'talk', 1, floor(op(id) / 4) }, f = function() G.put('food', n - 1); B.op(id, 15); G.count('spared'); G.set('forgave', id) end, to = done({ 'Долгий разговор. Банки возвращаются на полку, почти все.', 'A long talk. The cans go back on the shelf, most of them.' }), no = done({ 'Обиделся и ушёл к себе. Еды не прибавилось.', 'Offended, off to the bunk. No food comes back.' }, function() B.op(id, -8) end) },
+    { t = { 'Поговорить наедине', 'Talk in private' }, k = { 'talk', 1, floor(op(id) / 4) }, f = function() G.put('food', n - 1); B.op(id, 15); G.count('spared'); G.set('forgave', id) end, to = done({ 'Долгий разговор. Банки возвращаются на полку, почти все.', 'A long talk. The cans go back on the shelf, most of them.' }), no = done({ 'Обида и молчание. Еды не прибавилось.', 'Offended, off to the bunk. No food comes back.' }, function() B.op(id, -8) end) },
     { t = { 'Сказать при всех', 'Say it before everyone' }, f = function() G.put('food', n); B.op(id, -25); B.mood(-3); G.count('cruel') end, to = done({ 'Еду вернули сразу. Стало очень тихо.', 'The food is returned at once. It gets very quiet.' }) },
     { t = { 'Промолчать', 'Say nothing' }, f = function() B.mood(-2); B.op(id, 4); G.set('stole_ok') end, to = done({ 'Ты закрываешь кладовую. {n} знает, что ты знаешь.', 'You close the store. {n} knows that you know.' }, nil, { n = B.name(id) }) } } }
 end }
 E.grateful = { gap = 99, w = function() local f = G.is('forgave'); return f and f ~= true and B.here(f) and op(f) > 5 and 45 or 0 end, run = function()
   local id = G.is('forgave'); G.set('forgave', false)
-  return { who = id, p = { n = B.name(id) }, t = { '{n} ждёт у выхода. «Тогда, с едой. Ты не стал при всех». В руке свёрток.', '{n} waits by the door. "That time, with the food. You did not say it in front of everyone." A bundle in hand.' }, f = function() B.op(id, 20); B.mood(4); G.put('a12', 4); G.put('medkit', 1); G.say { 'Склад: дробь и аптечка', 'Store: shells and a first-aid kit' } end, o = { { t = { 'Спасибо', 'Thank you' } } } }
+  return { who = id, p = { n = B.name(id) }, t = { '{n} ждёт у выхода. «Тогда, с едой. Ты не стал{|а} при всех». В руке свёрток.', '{n} waits by the door. "That time, with the food. You did not say it in front of everyone." A bundle in hand.' }, f = function() B.op(id, 20); B.mood(4); G.put('a12', 4); G.put('medkit', 1); G.say { 'Склад: дробь и аптечка', 'Store: shells and a first-aid kit' } end, o = { { t = { 'Спасибо', 'Thank you' } } } }
 end }
 E.quarrel = { gap = 7, w = function(b) return #B.list() >= 4 and max(0, 60 - b.mood) + 6 * #B.list() - 10 or 0 end, run = function()
   local a = who(function(k) return ({ hot = 30, stubborn = 24, honest = 16, strict = 16, hard = 14, child = 0 })[trait(k)] or 6 end)
@@ -186,7 +189,7 @@ E.quarrel = { gap = 7, w = function(b) return #B.list() >= 4 and max(0, 60 - b.m
   local p = { a = B.name(a), b = B.name(c) }
   return { who = a, p = p, t = { '{a} и {b} кричат друг на друга через всю платформу. Из-за очереди к воде, а на самом деле из-за всего.', '{a} and {b} shout at each other across the platform. About the water queue, and really about everything.' }, o = {
     { t = { 'Помирить', 'Make peace' }, k = { 'talk', 2, floor((op(a) + op(c)) / 8) }, f = function() B.op(a, 8); B.op(c, 8); B.mood(5) end, to = done({ 'К вечеру они чинят кран вдвоём.', 'By evening they fix the tap together.' }), no = done({ 'Теперь они оба кричат на тебя.', 'Now they both shout at you.' }, function() B.op(a, -6); B.op(c, -6); B.mood(-4) end) },
-    { t = { 'Прав(а) {a}', '{a} is right' }, f = function() B.op(a, 12); B.op(c, -14) end, to = done({ '{b} молча уходит.', '{b} walks off in silence.' }, nil, p) }, { t = { 'Прав(а) {b}', '{b} is right' }, f = function() B.op(c, 12); B.op(a, -14) end, to = done({ '{a} хлопает дверью.', '{a} slams the door.' }, nil, p) } } }
+    { t = { 'Поддержать: {a}', '{a} is right' }, f = function() B.op(a, 12); B.op(c, -14) end, to = done({ '{b} молча уходит.', '{b} walks off in silence.' }, nil, p) }, { t = { 'Поддержать: {b}', '{b} is right' }, f = function() B.op(c, 12); B.op(a, -14) end, to = done({ '{a} хлопает дверью.', '{a} slams the door.' }, nil, p) } } }
 end }
 E.broken = { gap = 4, w = function(b) local w = 0; for _, k in ipairs(B.MODS) do local m = b.mods[k]; if m[1] > 0 and m[2] < 45 then w = w + 50 - m[2] end end return w end, run = function()
   local t = {}
@@ -209,7 +212,7 @@ E.raid = { gap = 8, w = function(b) local loud = G.cnt('shots') - (G.is('heard')
   local help = (B.here('sych') and 15 or 0) + (B.here('mark') and 5 or 0) + (G.is('dogpal') and 8 or 0)
   local function lost() local n = min(base().food, 5); G.put('food', -n); G.put('parts', -3); B.mood(-8) end
   return { who = 'raider', t = { 'Стук в ворота. «Мы шли на выстрелы. Там, где стреляют, есть что взять. Открывайте».', 'A knock on the gate. "We followed the shots. Where there is shooting there is something to take. Open up."' }, o = {
-    { t = { 'Занять оборону', 'Man the barricade' }, k = { 'shoot', 2, help }, f = function() B.mood(6); G.count('defended') end, to = done({ 'Два залпа поверх голов, один ниже. Они уносят раненого.', 'Two volleys over their heads and one lower. They carry a wounded man away.' }), no = done({ 'Они ворвались в кладовую. Ты ранен.', 'They break into the store. You are wounded.' }, function() lost(); G.hurt(min(G.S.hero.hp - 1, 4)) end) },
+    { t = { 'Занять оборону', 'Man the barricade' }, k = { 'shoot', 2, help }, f = function() B.mood(6); G.count('defended') end, to = done({ 'Два залпа поверх голов, один ниже. Они уносят раненого.', 'Two volleys over their heads and one lower. They carry a wounded man away.' }), no = done({ 'Они ворвались в кладовую. Ты ранен{|а}.', 'They break into the store. You are wounded.' }, function() lost(); G.hurt(min(G.S.hero.hp - 1, 4)) end) },
     { t = { 'Говорить через дверь', 'Talk through the door' }, k = { 'talk', 2, floor(G.rep('trade') / 5) }, f = function() G.count('spared') end, to = done({ 'Ты долго рассказываешь, как у вас болеют. Они уходят сами.', 'You tell them at length how sick everyone is. They leave on their own.' }), no = done({ '«Врёшь складно». Они ломают боковую дверь.', '"You lie well." They break the side door.' }, lost) },
     { t = { 'Отдать 8 талонов', 'Give them 8 tokens' }, c = function() return G.stock('token') >= 8 end, f = function() G.put('token', -8); B.mood(-3) end } } }
 end }
@@ -219,19 +222,19 @@ E.guests = { gap = 7, w = function(b) return b.pop < 14 and G.S.day > 3 and 8 + 
     { t = { 'Пустить', 'Let them in' }, f = function() base().pop = base().pop + n; B.mood(3); G.count('helped', n); G.rep('home', 4) end }, { t = { 'Дать еды и проводить', 'Give them food and see them off' }, c = function() return G.stock('food') >= 3 end, f = function() G.put('food', -3); G.count('helped') end }, { t = { 'Отказать', 'Turn them away' }, f = function() B.mood(-5); G.count('cruel') end } } }
 end }
 E.voice = { gap = 4, w = function(b) return B.output('radio') > .3 and not G.is('end') and 26 or 0 end, run = function()
-  local V = { { 'Помехи, потом Голос: «…и тогда смотритель зажёг лампу, потому что корабль, которого не видно, всё равно плывёт».', 'Static, then the Voice: "...and then the keeper lit the lamp, for a ship you cannot see is sailing all the same."' }, { 'Голос читает список станций, как стихи. Вашу называет дважды.', 'The Voice reads the list of stations like a poem. Yours is named twice.' }, { 'Голос кашляет, извиняется и начинает главу заново.', 'The Voice coughs, says sorry and starts the chapter again.' }, { '«Если кто-то слушает, постучите по трубе». Вся платформа стучит.', '"If anyone is listening, knock on a pipe." The whole platform knocks.' } }
+  local V = { { 'Помехи, потом чужая рация: «Кто-нибудь слышит Голос? У нас тоже тихо». Значит, ждёте не вы одни.', 'Static, then a stranger\'s radio: "Does anyone hear the Voice? It is quiet here too." So you are not the only ones waiting.' }, { 'Кто-то на линии крутит старую запись. Голос читает список станций, как стихи. Вашу называет дважды.', 'Someone on the line plays an old recording. The Voice reads the list of stations like a poem. Yours is named twice.' }, { 'Запись обрывается там же, где оборвался Голос. Платформа договаривает главу по памяти.', 'The recording breaks off where the Voice broke off. The platform finishes the chapter from memory.' }, { '«Если кто-то слушает, постучите по трубе», просит запись. Платформа стучит. Через минуту стучат в ответ.', '"If anyone is listening, knock on a pipe," the recording asks. The platform knocks. A minute later someone knocks back.' } }
   B.mood(3); G.count('voice')
   return { t = V[(G.cnt('voice') - 1) % #V + 1], pic = 'c_radio', o = { { t = { 'Слушать до конца', 'Listen to the end' } } } }
 end }
 E.evening = { gap = 5, w = function() return B.output('library') > .4 and 14 + G.cnt('books') or 0 end, run = function()
   local b, own = G.a_book()
   local a = b[2] ~= '' and ' (' .. b[2] .. ')' or ''
-  return { who = 'gleb', p = { b = b[1], a = a }, t = own and { 'Глеб Петрович достаёт книгу: «{b}»{a}. «Вечером читаем вслух. Начнёшь?»', 'Gleb Petrovich takes out a book: "{b}"{a}. "We read aloud tonight. Will you start?"' } or { 'Вечером на платформе читают «{b}»{a}. Просят тебя начать.', 'Tonight the platform reads "{b}"{a}. They ask you to start.' }, o = {
+  return { who = B.here('gleb') and 'gleb' or 'folk', p = { b = b[1], a = a }, t = own and B.here('gleb') and { 'Глеб Петрович достаёт книгу: «{b}»{a}. «Вечером читаем вслух. Начнёшь?»', 'Gleb Petrovich takes out a book: "{b}"{a}. "We read aloud tonight. Will you start?"' } or { 'Вечером на платформе читают «{b}»{a}. Просят тебя начать.', 'Tonight the platform reads "{b}"{a}. They ask you to start.' }, o = {
     { t = { 'Читать', 'Read' }, f = function() B.mood(5); G.xp('talk', 2); G.count('readings') end }, { t = { 'Послушать из угла', 'Listen from the corner' }, f = function() G.heal(2); B.mood(2) end } } }
 end }
 E.night = { gap = 5, w = function() local n = G.cnt('killmen') - (G.is('dreamt') or 0); return n > 0 and 14 + 8 * n or 0 end, run = function() -- those who were shot come back at night
   G.set('dreamt', G.cnt('killmen'))
-  return { who = 'hero', p = { k = G.cnt('kills') }, t = function() return G.cnt('killmen') > 1 and { 'Ты просыпаешься от собственного крика. Те, в кого ты стрелял, стояли у койки и ждали.', 'Your own scream wakes you. The ones you shot were standing by the bunk, waiting.' } or { 'Ты просыпаешься и слушаешь. Шаги за воротами или кровь в ушах?', 'You wake up and listen. Steps behind the gate, or blood in your ears?' } end, o = {
+  return { who = 'hero', p = { k = G.cnt('kills') }, t = function() return G.cnt('killmen') > 1 and { 'Ты просыпаешься от собственного крика. Те, в кого ты стрелял{|а}, стояли у койки и ждали.', 'Your own scream wakes you. The ones you shot were standing by the bunk, waiting.' } or { 'Ты просыпаешься и слушаешь. Шаги за воротами или кровь в ушах?', 'You wake up and listen. Steps behind the gate, or blood in your ears?' } end, o = {
     { t = { 'Выпить чаю', 'Drink tea' }, c = function() return G.stock('tea') >= 1 end, f = function() G.put('tea', -1); G.rested() end }, { t = { 'Разбудить Глеба Петровича', 'Wake Gleb Petrovich' }, c = function() return B.here('gleb') end, f = function() B.op('gleb', 5); G.count('truth'); G.xp('talk', 2) end, to = done({ '«Я после той войны тоже так. Говори, я слушаю».', '"I was the same after the other war. Talk. I am listening."' }) },
     { t = { 'Лежать до утра', 'Lie awake till morning' }, f = function() G.S.hero.hp = max(1, G.S.hero.hp - 1) end } } }
 end }
@@ -252,15 +255,21 @@ E.leave = { gap = 6, w = function(b) return (b.low or 0) >= 2 and max(0, 32 - b.
     { t = { 'Дать припасов в дорогу', 'Give supplies for the road' }, f = function() G.put('food', -2); G.put('water', -2); B.lose(id, 'left'); G.count('helped'); G.rep('trade', 5) end } } }
 end }
 E.asks = { gap = 99, w = function() return G.cnt('killmen') >= 3 and B.here('tasya') and 30 or 0 end, run = function()
-  return { who = 'tasya', p = { k = G.cnt('killmen') }, t = { 'Тася рисует. «А ты людей убивал? Марк сказал не спрашивать».', 'Tasya is drawing. "Have you killed people? Mark said not to ask."' }, o = {
+  return { who = 'tasya', p = { k = G.cnt('killmen') }, t = { 'Тася рисует. «А ты людей убивал{|а}? Марк сказал не спрашивать».', 'Tasya is drawing. "Have you killed people? Mark said not to ask."' }, o = {
     { t = { 'Да', 'Yes' }, f = function() G.count('truth'); G.count('kept'); B.op('tasya', 4) end, to = done({ 'Она долго молчит. Потом рисует рядом с тобой фонарь. «Чтобы видели, что ты идёшь».', 'She is silent for a long time. Then she draws a lamp beside you. "So they can see you coming."' }) },
-    { t = { 'Нет', 'No' }, f = function() G.count('lies') end, to = done({ '«Хорошо», говорит она слишком быстро.', '"Good," she says, too quickly.' }) }, { t = { 'Спроси Глеба Петровича', 'Ask Gleb Petrovich' }, f = function() B.op('tasya', -5) end } } }
+    { t = { 'Нет', 'No' }, f = function() G.count('lies') end, to = done({ '«Хорошо», говорит она слишком быстро.', '"Good," she says, too quickly.' }) }, { t = { 'Спроси Глеба Петровича', 'Ask Gleb Petrovich' }, c = function() return B.here('gleb') end, f = function() B.op('tasya', -5) end } } }
 end }
 E.toy = { gap = 99, w = function() return B.here('tasya') and G.S.day > 6 and not G.is('toy_done') and 16 or 0 end, run = function()
   G.set('toy_done')
   return { who = 'tasya', t = { 'У Таси сегодня день рождения. Она ни о чём не просит, только сообщает всем.', 'It is Tasya\'s birthday. She asks for nothing, she just lets everyone know.' }, o = {
     { t = { 'Подарить заводной трамвай', 'Give her the wind-up tram' }, c = function() return G.stock('toy') > 0 or G.has('toy', 1) end, f = function() if G.stock('toy') > 0 then G.put('toy', -1) else G.take('toy') end; B.op('tasya', 40); B.mood(12); G.count('helped') end, to = done({ 'Трамвай едет по платформе. Взрослые отворачиваются, чтобы не плакать.', 'The tram runs along the platform. The adults look away so as not to cry.' }) },
     { t = { 'Почитать ей вслух', 'Read to her' }, f = function() B.op('tasya', 15); B.mood(4) end }, { t = { 'Поздравить на бегу', 'Wish her well on the run' }, f = function() B.op('tasya', -6) end } } }
+end }
+E.letter = { gap = 8, w = function() return G.is('letter') and not G.is('letter_given') and B.here('tasya') and 60 or 0 end, run = function()
+  return { who = 'tasya', t = { 'Тася видит у тебя листок с нарисованным трамваем. «Это мамин почерк. Дай».', 'Tasya sees a sheet with a drawn tram in your hand. "That is Mum\'s writing. Give it to me."' }, o = {
+    { t = { 'Отдать записку', 'Give her the note' }, f = function() G.set('letter_given'); G.count('truth'); G.xp('talk', 2); B.op('tasya', 25) end, to = done({ 'Она читает по слогам, хотя давно умеет быстро. «Суп, наверное, остыл». И садится рядом с тобой.', 'She reads it syllable by syllable, though she can read fast. "The soup must be cold by now." She sits down next to you.' }) },
+    { t = { 'Мама пошла тебя искать', 'Your mum went to look for you' }, f = function() G.set('letter_given'); G.count('kept'); B.op('tasya', 15) end, to = done({ '«Я знаю», говорит она. «Она всегда ищет». Записку она забирает и прячет под подушку.', '"I know," she says. "She always does." She takes the note and hides it under her pillow.' }) },
+    { t = { 'Спрятать листок', 'Hide the sheet' }, f = function() G.count('lies'); B.op('tasya', -10) end, to = done({ '«Показалось», говорит она себе. Тебе она не говорит ничего.', '"I imagined it," she tells herself. To you she says nothing.' }) } } }
 end }
 E.trader = { gap = 5, w = function() return G.is('hub') and 12 + floor(G.rep('trade') / 6) + (B.has('radio', 2) and 10 or 0) or 0 end, run = function()
   return { who = 'foma', t = { 'Фома прикатил тележку. «Мимо шёл. Ну как мимо».', 'Foma has rolled in his cart. "Was passing by. Well, sort of."' }, o = { { t = { 'Показывай', 'Show me' }, trade = true }, { t = { 'Не сегодня', 'Not today' } } } }
@@ -276,14 +285,14 @@ E.patrol = { gap = 9, w = function() return G.is('mil_seen') and 8 + floor(math.
     { t = { 'Не пустить', 'Keep them out' }, f = function() G.rep('mil', -12); B.mood(3) end } } }
 end }
 E.doubt = { gap = 9, w = function() return G.trait('honest') <= -30 and 28 or 0 end, run = function()
-  return { who = B.here('anna') and 'anna' or 'gleb', t = { '«Люди сравнили, что ты кому обещал. Не сходится».', '"People have compared what you promised to whom. It does not add up."' }, o = { { t = { 'Рассказать всё как есть', 'Tell it as it is' }, f = function() G.count('truth', 3); B.mood(-4) end, to = done({ 'Тяжёлый вечер. Но наутро с тобой снова здороваются.', 'A hard evening. But in the morning they greet you again.' }) }, { t = { 'Это слухи', 'Just rumours' }, k = { 'talk', 3 }, f = function() G.count('lies') end, no = done({ 'Никто не спорит. Это хуже всего.', 'Nobody argues. That is the worst of it.' }, function() B.mood(-10) end) } } }
+  return { who = B.here('anna') and 'anna' or B.here('gleb') and 'gleb' or 'folk', t = { '«Люди сравнили, что ты кому обещал{|а}. Не сходится».', '"People have compared what you promised to whom. It does not add up."' }, o = { { t = { 'Рассказать всё как есть', 'Tell it as it is' }, f = function() G.count('truth', 3); B.mood(-4) end, to = done({ 'Тяжёлый вечер. Но наутро с тобой снова здороваются.', 'A hard evening. But in the morning they greet you again.' }) }, { t = { 'Это слухи', 'Just rumours' }, k = { 'talk', 3 }, f = function() G.count('lies') end, no = done({ 'Никто не спорит. Это хуже всего.', 'Nobody argues. That is the worst of it.' }, function() B.mood(-10) end) } } }
 end }
 
 local function riot()
   local b = base()
   b.riot, b.low = nil, nil
   local angry = who(function(k) return trait(k) == 'child' and 0 or k == 'gleb' and 1 or max(1, 60 - op(k)) end)
-  local function gone() if angry and angry ~= 'gleb' then B.lose(angry, 'left'); G.say({ 'Ночью ушёл из дома: {n}', 'Gone in the night: {n}' }, { n = B.name(angry) }) end; b.pop = max(0, b.pop - 1) end
+  local function gone() if angry and angry ~= 'gleb' then B.lose(angry, 'left'); G.say({ 'Утром не нашли: {n}', 'Gone in the night: {n}' }, { n = B.name(angry) }) end; b.pop = max(0, b.pop - 1) end
   G.count('riots')
   return { who = angry, p = { n = angry and B.name(angry) or '' }, t = { 'Они стоят у кладовой с ломами. Впереди {n}. «Ты ходишь где-то, а мы тут гниём. Отойди от двери».', 'They stand at the store with crowbars, {n} in front. "You wander about and we rot here. Step away from the door."' }, o = {
     { t = { 'Открыть кладовую (8 еды)', 'Open the store (8 food)' }, c = function() return b.food >= 8 end, f = function() G.put('food', -8); B.mood(24); G.count('helped') end, to = done({ 'Едят молча, сидя на рельсах. Ломы лежат рядом. К утру кто-то относит их на место.', 'They eat in silence, sitting on the rails. By morning someone has put the crowbars back.' }) },

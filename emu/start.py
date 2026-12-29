@@ -3,7 +3,7 @@ import tour as T
 from emu import Emu
 
 e = Emu(); L = []; shot = lambda: L.append(e.shot()); lua = lambda s: e.do("local G, R, P, B = require('game'), require('raid'), require('place'), require('base'); local h, b = G.S.hero, G.S.base; " + s)
-e.press('new'); shot(); e.press('take', 'loader'); e.press('skip')
+e.press('new'); e.press('face', 1); shot(); e.press('take', 'loader'); e.press('skip')
 b, e = T.start()
 lua("G.S.dev = nil; h.pk = {}; h.bag = {}; h.force, h.mech, h.talk, h.shoot = 2, 0, 0, 0; h.past = 'loader'; h.xf, h.xs, h.xm, h.xt = 20, 0, 0, 0; G.S.fl = {}")
 e.press('line'); shot(); lua("G.S.fl = { done_sklad = true, done_rechnaya = true, pass = true, been_sklad = true, been_rechnaya = true, been_uzlovaya = true, done_uzlovaya = true }"); e.press('back'); e.press('line'); shot(); lua("G.S.fl = {}")

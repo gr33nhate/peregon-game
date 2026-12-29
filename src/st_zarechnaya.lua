@@ -2,17 +2,17 @@ local G, P, Kit = require('game'), require('place'), require('kit')
 local say = Kit.say
 return {
   name = { 'Заречная', 'Zarechnaya' }, walls = { 'dark', 'brick', 'metal' }, ceil = 'vault', start = 'A',
-  about = { 'Тёмная станция перед завалом. Туда ушли те, кто искал Голос.', 'A dark station before the collapse. Those who went looking for the Voice came this way.' },
   goal = function()
     if not G.is('rubble') then return { 'Осмотри тоннель на востоке', 'Look at the tunnel in the east' } end
     if not (P.used('Q') and P.used('S') or P.st.way) then return { 'Тоннель завален. Подними лифт аварийного выхода: мотор и рубильник', 'The tunnel is blocked. Raise the emergency lift: motor and switch' } end
-    return G.has('mask', 1) and { 'Надень противогаз и выходи наверх, лифт на севере', 'Put on the mask and go up, the lift is in the north' } or { 'Наверх нельзя без противогаза. Он бывает у садовника на Ботанической и в Арсенале', 'No going up without a gas mask. The gardener at Botanicheskaya has one, and the Arsenal' }
+    return G.has('mask', 1) and { 'Надень противогаз и выходи наверх, лифт на севере', 'Put on the mask and go up, the lift is in the north' } or { 'Наверх нельзя без противогаза. Он бывает у садовника на Ботанической', 'No going up without a gas mask. The gardener at Botanicheskaya has one' }
   end,
+  rel = { [1] = 'fish', [5] = 'train', [3] = 'clock', [6] = 'book' },
   rooms = { { 'Тёмная платформа', 'Dark platform' }, { 'Аварийный выход', 'Emergency exit' }, { 'Стоянка ушедших', 'Camp of the departed' }, { 'Лифтовая', 'Lift motor room' }, { 'Тоннель к Депо', 'Tunnel to the Depot' }, { 'Архив', 'Archive' }, { 'Сухой колодец', 'Dry well' } },
   plan = [[
 #############E################
 #__y__y#%%%%,2,%%%%%#,,,,,,,,#
-#__6___#%%%%,,,%%%%%#,,q,3,i,#
+#__6___#%%%%,,,%%%%%#,,q,3Bi,#
 y__u___+,,,,,,,,,,,,+,,,,,,W,#
 #______#,,,,,,,,,,,,#,q,,,N,,#
 ####+###%%%%+%%%%%%%####+#####
@@ -30,12 +30,13 @@ A...1........l............,5,$
 #######%%%%%%%%%%%%%##########
 ]],
   ents = {
+    B = { gun = 'flare', c = 70, n = 1 },
     c = { prop = 'crate', loot = 'tech' },
     A = { exit = 'home' },
-    E = { exit = 'prospekt', at = 'A', look = 'gate', label = { 'Наверх', 'Up' }, need = function() return (P.used('Q') and P.used('S') or P.st.way) and G.has('mask', 1) end, ways = {
+    E = { exit = 'prospekt', at = 'A', look = 'gate', label = { 'Наверх', 'Up' }, need = function() return (P.used('Q') and P.used('S') or P.st.way) and G.has('mask', 1) and (G.S.hero.air>0 or G.has('filter',1)) end, ways = {
       Kit.way('force', 4, { 'Поднять клеть на руках', 'Haul the cage up by hand' }, function() P.st.way = true; G.set('done_zarechnaya'); G.diary('zarechnaya') end, { 'Цепь режет ладони. Сорок рывков, и клеть встаёт на место. Тихо, ни один слухач не проснулся.', 'The chain cuts your palms. Forty pulls and the cage is in place. Quiet: not one listener has woken.' }),
       Kit.way('mech', 4, { 'Снять тормоз, пустить противовес', 'Release the brake, use the counterweight' }, function() P.st.way = true; G.set('done_zarechnaya'); G.diary('zarechnaya') end, { 'Противовес уходит вниз, клеть вверх. Мотор тут был не нужен.', 'The counterweight goes down, the cage goes up. The motor was never needed.' }) },
-      no = function() return not G.has('mask', 1) and { 'Наверху нечем дышать. Нужен противогаз', 'There is nothing to breathe up there. You need a gas mask' } or { 'Лифт стоит. Нужны мотор и рубильник в лифтовой', 'The lift is dead. It needs the motor and the switch in the motor room' } end },
+      no = function() return not G.has('mask', 1) and { 'Наверху нечем дышать. Нужен противогаз', 'There is nothing to breathe up there. You need a gas mask' } or G.S.hero.air<=0 and not G.has('filter',1) and {'Замени фильтр','Replace the filter'} or { 'Лифт стоит. Нужны мотор и рубильник в лифтовой', 'The lift is dead. It needs the motor and the switch in the motor room' } end },
     Q = { prop = 'genset', label = { 'Мотор', 'Motor' }, act = Kit.machine({ 'Мотор лифта. Щётки стёрты, обмотка цела.', 'The lift motor. The brushes are worn, the winding is whole.' }, 2, 6) },
     S = { wall = 'switch', label = { 'Рубильник', 'Switch' }, act = function(i)
       if not P.used('Q') then return say { 'Рубильник ходит вхолостую. Мотор мёртв.', 'The switch moves freely. The motor is dead.' } end
@@ -50,7 +51,7 @@ A...1........l............,5,$
         { t = { 'Обыскать его', 'Search him' }, f = function() P.st.wounded = true; G.count('cruel', 2); G.give('a9', 10); G.give('tape', 1); G.diary('tape') end, to = say { 'Он не мешает. Только смотрит. Кассета и горсть патронов.', 'He does not stop you. He only looks. A tape and a handful of cartridges.' } },
         { t = { 'Уйти', 'Leave' } } } }
     end },
-    C = { prop = 'crate', loot = { { 'filter', 3 }, { 'elec', 4 }, { 'a7', 5 }, { 'medkit', 1 } } },
+    C = { prop = 'crate', loot = { { 'lever', 6, 68 }, { 'filter', 3 }, { 'elec', 4 }, { 'a7', 5 }, { 'medkit', 1 } } },
   },
   turn = function()
     local _, room = require('raid').room()

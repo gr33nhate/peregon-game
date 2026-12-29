@@ -47,17 +47,17 @@ function R.go(id, at) -- arrive at a station; at: the letter of the gate we come
   local x, y = P.xy(i)
   local e = m.ent[i].d
   if e.exit then -- stand in front of the gate, back to it
-    for d = 1, 4 do local u, v = x + DX[d], y + DY[d]; if P.inside(u, v) and not P.block(P.i(u, v)) then p.x, p.y, p.d = u, v, d; break end end
+    for d = 1, 4 do local u, v = x + DX[d], y + DY[d]; if (at~='stairs' or d==require('surface').stairs[id][3]) and P.inside(u, v) and not P.block(P.i(u, v)) then p.x, p.y, p.d = u, v, d; break end end
   else p.x, p.y, p.d = x, y, e.face or 1 end
   P.look(p.x, p.y, p.d)
   R.p = p
   if home then return end
-  G.count('raids')
+  if not m.d.parent and at~='stairs' then G.count('raids') end
   if first and id ~= 'intro' and not m.d.outside and B.has('radio', 3) then for i = 1, m.w * m.h do P.seen[i] = true end end -- the map of the tunnels in the radio room
   if first and m.d.first then m.d.first() end
   return first
 end
-function R.leave() P.keep(); if not m.d.home then P.store(S.raid.id, st) end; S.st[S.raid.id] = nil; S.raid = nil; p = nil; R.p = nil end
+function R.leave() if not m.d.home then S.share = S.share or {}; S.share[S.raid.id] = P.share() end; P.keep(); if not m.d.home then P.store(S.raid.id, st) end; S.st[S.raid.id] = nil; S.raid = nil; p = nil; R.p = nil end
 
 local function me() return P.i(p.x, p.y) end
 R.me = me
@@ -100,7 +100,7 @@ local function loot(e, i)
   if type(t) == 'function' then t = t() end
   local got = {}
   local function add(id, k, c)
-    if G.GUNS[id] and G.gun(id) then id, k = 'parts', 4 end
+    if G.GUNS[id] and G.own(id) then id, k = 'parts', 4 end
     local left = G.give(id, k, c)
     if left > 0 then
       local key = K[i]
@@ -143,7 +143,7 @@ local function relief(i) -- things that did not fit are picked up later
   return true
 end
 
-local function craft() return ev and ev.gun == 'knife' and 'force' or 'shoot' end -- what a fight teaches: a knife strength, a gun shooting
+local function craft() return ev and ev.melee and 'force' or 'shoot' end -- what a fight teaches: a knife strength, a gun shooting
 local function die(f, how) -- an enemy is out of the way
   f.hp = 0; f.am = nil
   local F = R.FOES[f.k]
@@ -242,17 +242,27 @@ local function trace(i, g, w) -- a mark on the wall or the wall breaks
     else G.say { 'Трещина пошла дальше', 'The crack grows' } end
   end
 end
-local function fire(aimed)
+local soft = { tree=true, pine=true, birch=true, shrub=true, plants=true,
+  crate=true, table=true, chair=true, bench=true }
+local function scratch(i)
+  st.scuff=st.scuff or {}; st.scuff[K[i]]=true
+  ev.wall='scratch'
+  G.say{'Осталась царапина','Only a scratch'}
+end
+local function fire(aimed,hammer)
   local h, id = S.hero, S.hero.hand
   local g, gun = G.GUNS[id], G.gun(id)
+  local part = 1 -- a burst with too few cartridges is weaker
   if gun then
-    gun[3] = gun[3] - 1; G.count('shots')
+    local n = min(g.burst or 1, gun[3])
+    part = n / (g.burst or 1)
+    gun[3] = gun[3] - n; G.count('shots')
     local wear = g.wear * (1 - .08 * h.shoot) * (G.perk('saver') and .5 or 1)
     gun[2] = max(0, floor((gun[2] - wear) * 10 + .5) / 10)
     if gun[2] < 50 and G.luck(floor((50 - gun[2]) * (G.perk('calm') and .23 or .7))) then ev.jam = true; G.say { 'Осечка! Оружие пора чинить', 'Misfire! The weapon needs repair' }; return end
     ev.gun = id
     wake(me(), id == 'pistol' and G.perk('quiet') and 2 or g.noise)
-  else ev.gun = 'knife' end
+  else ev.gun = hammer and 'hammer' or id; ev.melee = not hammer end
   local reach = #g.dmg
   for n = 1, reach == 1 and 1 or 6 do
     local i = R.ahead(n)
@@ -262,7 +272,7 @@ local function fire(aimed)
       local a = R.accuracy(min(n, 5), aimed)
       if f.al == 0 and (G.perk('hunter') or true) then a = a + (G.perk('hunter') and 100 or 15) end
       if G.luck(a) then
-        local d = (g.dmg[min(n, reach)] or 1) + (gun and h.shoot // 2 or (h.force + 1) // 2)
+        local d = max(1, floor((g.dmg[min(n, reach)] or 1) * part + .5)) + (gun and h.shoot // 2 or (h.force + 1) // 2)
         if f.al == 0 then d = d + d // 2 + 1; if not gun and G.perk('blade') then d = d * 2 end; ev.sneak = true end
         if aimed then d = G.perk('vital') and d * 2 or d + max(1, d // 3) end
         wound(f, d)
@@ -277,8 +287,9 @@ local function fire(aimed)
     local e = P.ent(i)
     if P.cover(i,e) then
       local prop = e.prop
+      if not gun and not hammer and not g.heavy and not soft[prop] then scratch(i); return end
       ev.wall = g.trace
-      if damage(i, prop == 'crate' and not gun and G.perk('breaker') and 2 or 1, p.d) < 2 then
+      if damage(i, (hammer and soft[prop] or soft[prop] and not gun and (g.chop or G.perk('breaker'))) and 2 or 1, p.d) < 2 then
         if prop == 'crate' then G.say { 'Доски трещат', 'The planks crack' } end
         return
       end
@@ -288,13 +299,18 @@ local function fire(aimed)
       end
       if not g.pierce then return end
     elseif e and e.npc then G.say { 'Ты что, стрелять?! Опусти оружие', 'Are you mad? Lower that gun' }; G.count('cruel'); return end
-    if P.wall(i) then if n <= 5 then trace(i, g, n <= 3 and (not gun and G.perk('breaker') and 2 or g.wall) or 0) end; return end
+    if P.wall(i) then if n <= 5 then trace(i, g, n <= 3 and (hammer and 2 or g.wall) or 0) end; return end
   end
 end
 function R.can_load(id)
   id = id or S.hero.hand
   local g, gun = G.GUNS[id], G.gun(id)
   return gun ~= nil and gun[3] < g.mag and G.has(g.ammo, 1)
+end
+function R.can_hammer()
+  if m.d.peace or not G.has('hammer',1) then return false end
+  local i=R.ahead(1)
+  return i and not P.foe(i) and (P.cover(i,P.ent(i)) or m.cell[i]==4 and P.wall(i))
 end
 function R.trigger() -- what the big button does now: fire, load, hit
   local gun = G.gun(S.hero.hand)
@@ -384,6 +400,8 @@ local function door_talk(i, e)
   if e and e.key and G.is(e.key) then o[#o + 1] = { t = { 'Открыть ключом', 'Use the key' }, f = open } end
   o[#o + 1] = { t = { 'Вскрыть отмычкой', 'Pick the lock' }, c = function() return G.has('pick', 1) end, k = { 'mech', hard }, f = function() open(); if not G.perk('locks') and G.luck(30) then G.take('pick'); G.say { 'Отмычка сломалась', 'The lockpick broke' } end end,
     no = { t = { 'Замок не поддался, отмычка сломалась.', 'The lock held and the pick broke.' }, f = function() if not G.perk('locks') then G.take('pick') end end } }
+  if G.own('crowbar') then o[#o + 1] = { t = { 'Отжать монтировкой', 'Prise it with the crowbar' }, k = { 'force', max(0, hard - 2), 10 }, f = function() open(); G.count('forced') end,
+    no = { t = { 'Монтировка соскользнула. Дверь держится.', 'The crowbar slips. The door holds.' }, f = function() wake(me(), 6) end } } end
   o[#o + 1] = { t = { 'Выбить плечом (шум)', 'Force it (noise)' }, k = { 'force', hard, 10 }, f = function() open(); G.count('forced'); wake(me(), 99) end, no = { t = { 'Дверь стоит. Плечо болит, а грохот слышала вся станция.', 'The door stands. Your shoulder hurts and the whole station heard it.' }, f = function() G.hurt(1); wake(me(), 99) end } }
   local gun, Kit = G.gun(S.hero.hand), require('kit')
   if gun then
@@ -493,9 +511,15 @@ function R.play(what)
     if st.left and st.left[K[i]] then relief(i) end
   elseif what == 'fire' then ev.turn = true; fire(false)
   elseif what == 'aimed' then ev.turn = true; pass(false); if not ev.dead then ev.aimed = true; fire(true) end -- aiming takes a turn of its own
+  elseif what == 'hammer' then
+    if not R.can_hammer() then return ev end
+    ev.turn=true
+    local hand=h.hand; h.hand='knife'; fire(false,true); h.hand=hand
   elseif what == 'hit' then
     ev.turn = true
-    local hand = h.hand; h.hand = 'knife'; fire(false); h.hand = hand; if ev.kill and G.perk('swift') then ev.turn = false end
+    local hand = h.hand
+    if G.GUNS[hand].ammo then h.hand = 'knife' end
+    fire(false); h.hand = hand; if ev.kill and G.perk('swift') then ev.turn = false end
   elseif what == 'load' then
     if not R.can_load() then return ev end
     local g, gun = G.GUNS[h.hand], G.gun(h.hand)
@@ -573,15 +597,17 @@ function R.view()
         if e then
           local view = angle(d,st.fall and st.fall[K[i]] or m.ent[i].front)
           if e.npc then
-            list[#list + 1] = { 'man_' .. e.npc .. (e.pose or '') .. view .. f, f, s }
+            local close = f==1 and s==0 -- people look at the one who comes; only enemies can be met from behind
+            list[#list + 1] = { (close and 'near_' or '') .. 'man_' .. e.npc .. (e.pose or '') .. f, f, s }
           elseif e.prop then
             local level = P.damage(i)
             local prop = e.prop
             if P.destructible(prop) then
               prop = prop .. view .. (level == 0 and '' or level == 1 and '_hit' or '_ruin')
             elseif prop:sub(1,3)=='it_' and prop~='it_none' then prop=prop..view end
-            list[#list + 1] = { prop .. f, f, s, ground = level == 2 }
-          elseif e.item or e.gun then list[#list + 1] = { (e.item == 'medkit' and 'medkit' or 'bag') .. view .. f, f, s } elseif e.text then list[#list + 1] = { 'note' .. view .. f, f, s } elseif e.body then list[#list + 1] = fallen('human', e.facing or 1, d, f, s) end
+            list[#list + 1] = { prop .. f, f, s, ground = level == 2,
+              scratched = level<2 and f<=3 and st.scuff and st.scuff[K[i]] }
+          elseif e.item or e.gun then list[#list + 1] = { (e.gun and 'gun_' .. e.gun or (e.item == 'medkit' and 'medkit' or 'bag') .. view) .. f, f, s } elseif e.text then list[#list + 1] = { 'note' .. view .. f, f, s } elseif e.body then list[#list + 1] = fallen('human', e.facing or 1, d, f, s) end
         end
         if st.left and st.left[K[i]] and not (e and e.prop and P.damage(i) < 2) then list[#list + 1] = { 'bag' .. angle(d,1) .. f, f, s } end
         local body, drop = bodies[i], st.drop and st.drop[K[i]]
@@ -598,7 +624,7 @@ function R.view()
         if stains[i] then marks[#marks+1]={'stain'..stains[i]..'_'..f,f,s,true} end
         if f <= 3 then
           local l, w = st.marks[K[i] .. '_' .. d], st.weak and st.weak[K[i]]
-          if l and #l >= 2 and not w then
+          if l and #l >= 2 and l:find('[^x]') and not w then
             marks[#marks + 1] = { 'fracture' .. f, f, s, true }
           end
           if w then marks[#marks + 1] = { (w >= 2 and 'crack2' or 'crack1') .. f, f, s, true } end
@@ -616,7 +642,7 @@ function R.view()
       if f >= 1 and f <= 5 and abs(s) <= f + 1 then
         local k = q.skin or R.FOES[q.k].pic or q.k
         local view = angle(d,q.front)
-        if q.al>0 and abs(s)<=f then view='' end
+        if q.al>0 and abs(s)<=f or R.peaceful(q) then view='' end
         if q.am or not R.FOES[q.k].gun and f==1 and s==0 and q.al>0 then
           k = k .. (crouch[k] and f>=3 and '_low' or '_b')
         elseif q.reel or q.hp*2<=P.hp(q.k) or q.al==0 and q.pose=='_duck' then
@@ -626,7 +652,11 @@ function R.view()
       end
     end
   end
-  return { ceil = type(m.d.ceil) == 'function' and m.d.ceil(x, y) or m.d.ceil, along = d % 2 == 0, list = list, marks = marks, hand = not m.d.peace and 'hand_' .. S.hero.hand or nil,
+  local hall=P.hall(m,me())
+  local over = type(m.d.ceil) == 'function' and m.d.ceil -- a street and rooms: every cell knows what is over it
+  local function cell(f, s) return x + f * DX[d] - s * DY[d], y + f * DY[d] + s * DX[d] end
+  return { hall=hall, roof = over and function(f, s) local u, v = cell(f, s); return P.inside(u, v) and over(u, v) or 'sky' end,
+    lintel = function(f, s) return m.d.lintel and m.d.lintel(cell(f, s)) or 'house' end, within = m.d.within or 'brick', ceil = hall and 'high' or type(m.d.ceil) == 'function' and m.d.ceil(x, y) or m.d.ceil, along = d % 2 == 0, verticalRail = m.d.verticalRail, list = list, marks = marks, hand = not m.d.peace and 'hand_' .. S.hero.hand or nil,
     wall = function(f, s) local i = at(f, s); if not i then return m.d.outside and 'house' or m.d.walls[1] end; if P.wall(i) then return P.face(i, m.room[P.i(x, y)]) end; return nil, m.floor[i] end }
 end
 return R

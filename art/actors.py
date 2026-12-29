@@ -69,6 +69,8 @@ WEAPONS = (*M.GUNS, *arsenal.ITEMS)
 JOBS = {**{k: (beast, k) for k in ('dog', 'dog_b', 'listener', 'listener_b', 'rats', 'rats_b')}, **{'man_' + k: ('man', k) for k in MEN}, **{'face_' + k + q: ('face', (k, v)) for k in CAST for q, v in MOODS.items() if not v or k not in ('guard', 'raider')},
         **{'prop_' + k: ('prop', k) for k in PROPS}, **{'hand_' + k: ('hand', k) for k in WEAPONS}, **{'side_' + k: ('side', k) for k in WEAPONS}, **{'tiny_' + k: ('tiny', k) for k in WEAPONS}}
 # Extra views have independent keys and never change inventory offsets.
+for weapon in (*arms.ACTION, *arsenal.ITEMS):
+    JOBS['hand_strike_'+weapon]=('strike',weapon)
 EXTRA = {**atlas.PROP_VIEWS, **atlas.POSES}
 for kind in atlas.MONSTERS + atlas.MASKS + atlas.SHOOTERS:
     height = {'albino':.56, 'spider':.72, 'beetle':.63, 'mole':.76,
@@ -94,6 +96,7 @@ def _job(n):
     if f == 'man': return n, people.figure(**MEN[k])
     if f == 'face': return n, people.Face(**{**CAST[k[0]], **({'mood': k[1]} if k[1] else {})}).draw().ink(people.ground())
     if f == 'prop': return n, thing(k)
+    if f == 'strike': return n, arms.held(k,True)
     if f == 'hand': return n, arms.held(k)
     return n, arms.side(k) if f == 'side' else arms.side(k, 78, 26)
 
@@ -217,14 +220,25 @@ def build():
                 ink,mask,x,y = out[name+str(f)]
                 out[name.replace('_side','_left')+str(f)] = (
                     ink[:,::-1],mask[:,::-1],-x-ink.shape[1],y)
-    for k in WEAPONS: i, m, x0, y0 = trim(*art['hand_' + k]); out['hand_' + k] = (i, m, x0 - 240, y0)
-    # Keep the existing 512-wide inventory sheet and all Lua offsets intact.
-    # Extra profiles are standalone transparent ink cutouts.
-    for k in arsenal.ITEMS:
-        for prefix in ('side_', 'tiny_'):
-            key = prefix + k
-            black = art[key]
-            out[key] = (black, black, -black.shape[1] // 2, 0)
+    # Only a conversational partner in the centre gets the close perspective.
+    for key in ['man_'+k for k in MEN if not k.endswith('_b')] + [k for k in atlas.POSES if k.startswith('man_')]:
+        i,m,x,y=distance(*art[key],1,1.31,gain=.935)
+        out['near_'+key+'1']=(i,m,x,y+38)
+        if '_side' in key:
+            out['near_'+key.replace('_side','_left')+'1']=(i[:,::-1],m[:,::-1],-x-i.shape[1],y+38)
+    for k in WEAPONS:  # the same weapon dropped on the floor, a little squashed by the angle of the look
+        ink = art['side_' + k]; h, w = ink.shape
+        q = Image.fromarray(np.pad(ink, 1).astype('uint8') * 255); ImageDraw.floodfill(q, (0, 0), 90)  # what is outside the outline
+        body = np.asarray(q)[1:-1, 1:-1] != 90
+        l = np.zeros((480, 480)); a = np.zeros((480, 480), bool); y, x = 380, (480 - w) // 2
+        l[y:y + h, x:x + w] = np.where(ink, .12, .95); a[y:y + h, x:x + w] = body
+        for f in range(1, 6): out[f'gun_{k}{f}'] = distance(l, a, f, 1.02, .94)
+    for key in art:
+        if key.startswith('hand_'):
+            i,m,x0,y0=trim(*art[key]); out[key]=(i,m,x0-240,y0)
+    # Nobody meets friends from the side or from behind: they turn to the one who comes. Those pictures are not packed.
+    friends = tuple(p + 'man_' + k for k in MEN if k not in ('guard', 'raider', 'shram', 'guard_b', 'raider_b', 'shram_b') for p in ('', 'near_')) + ('near_man_shram',)
+    for key in [k for k in out if k.startswith(friends) and any(q in k for q in ('_side', '_left', '_rear')) or k.startswith(('man_hero', 'near_man_hero', 'near_man_guard', 'near_man_raider'))]: del out[key]
     for k in ('hole', 'spread', 'chip', 'scratch', 'crack1', 'crack2', 'fracture'):
         for f in (1, 2, 3): i, m = mark(k, f); n = len(i); i, m, x0, y0 = trim(i, m); out[f'{k}{f}'] = (i, m, x0 - n // 2, 208 - n // 2 + y0)
     for k in CAST:  # people on the picture of the station, the feet at 0, 0
@@ -237,6 +251,10 @@ def build():
     pad = lambda a, w, h: np.pad(a, ((0, h - a.shape[0]), (0, w - a.shape[1]))); G = list(M.GUNS)
     side = np.vstack([np.hstack([pad(art['side_' + G[q]], 256, 56) if q < len(G) else np.zeros((56, 256), bool) for q in (r * 2, r * 2 + 1)]) for r in range(3)])
     sheet = np.vstack([icons.sheet(), side, pad(np.hstack([pad(art['tiny_' + g], 96, 28) for g in G]), 512, 28)])
+    E = list(arsenal.ITEMS)  # the rest of the weapons below: small ones five in a row, then two big ones in a row
+    tiny = np.vstack([pad(np.hstack([pad(art['tiny_' + g], 96, 28) for g in E[r * 5:r * 5 + 5]]), 512, 28) for r in range(3)])
+    big = np.vstack([np.hstack([pad(art['side_' + E[q]], 256, 56) if q < len(E) else np.zeros((56, 256), bool) for q in (r * 2, r * 2 + 1)]) for r in range(8)])
+    sheet = np.vstack([sheet, tiny, big])
     return out, faces, sheet
 
 

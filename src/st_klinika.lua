@@ -4,12 +4,12 @@ local say = Kit.say
 local function let(how) return function() G.set('klin_in', how); P.open('D') end end
 return {
   name = { 'Клиническая', 'Klinicheskaya' }, walls = { 'tile', 'plaster', 'metal' }, ceil = 'ceil', start = 'A',
-  about = { 'Врачи никого не впускают. За стеклом кашляют дети.', 'The medics let nobody in. Children are coughing behind the glass.' },
   goal = function()
     if not G.is('klin_in') then return { 'Врачи не пускают. Договорись или найди обход через морг', 'The medics will not let you in. Talk them round or go through the morgue' } end
     if not P.used('Q') then return { 'В палатах нечем дышать. Запусти вентиляцию', 'There is no air in the wards. Start the ventilation' } end
-    return not G.is('pact_med') and { 'Детям нужна сыворотка. Садовник на Ботанической знает, из чего её варят', 'The children need serum. The gardener at Botanicheskaya knows what it is made of' } or { 'Врачи теперь союзники', 'The medics are your allies now' }
+    return not G.is('pact_med') and G.has('serum', 1) and { 'Сыворотка у тебя. Отдай её Ильиной', 'You have the serum. Give it to Ilina' } or { 'Детям нужна сыворотка. Садовник на Ботанической знает, из чего её варят', 'The children need serum. The gardener at Botanicheskaya knows what it is made of' } or { 'Врачи теперь союзники', 'The medics are your allies now' }
   end,
+  rel = { [1] = 'snake', [2] = 'mother', [9] = 'gasmask' },
   rooms = { { 'Приёмный покой', 'Reception' }, { 'Главный коридор', 'Main corridor' }, { 'Палата', 'Ward' }, { 'Операционная', 'Operating room' }, { 'Аптека', 'Pharmacy' }, { 'Карантин', 'Quarantine' }, { 'Морг', 'Morgue' }, { 'Вентиляционная', 'Fan room' }, { 'Чёрный ход', 'Back passage' } },
   plan = [[
 #############w##w##w##########
@@ -18,14 +18,14 @@ return {
 w"""""""#"""""""""R""#"""u"*"#
 #"q""q""#"""""""""""^#"""""""#
 ###+########D##########+######
-#"""""?""""""""""""""""""""""#
-A"1"h""J""""""""""2""""""""""E
+#"""h"?""""""""""""""""""""""#
+A"1""""J""""""""""2""""""""""E
 #"""""""""""""""""""|""""""""#
 ##+###%%%%%%%+%%%%%###+##+####
 #"""""%,,,,,,,,,,,%"""""#,,,,#
-#"h"""%,,k,,,,,,,,%""5""#,8,,#
+#h""""%,,k,,,,,,,,%""5""#,8,,#
 #"""""%,,,,%%%%%,,%"c""x#,,Q,#
-###L##%,,,,%%%%%,,%""u""#,,,,#
+###L##%,,,,%%%%%,,%""uB"#,,,,#
 %,,,,%%%++%%%%%%,,%%%s%%%%+%%%
 %,,,,,,,,,,,,,,9,,,,,,,r,,,,,%
 %,,,,%%%%%%%%%%%%%%%!%%%%%%%%%
@@ -35,6 +35,7 @@ A"1"h""J""""""""""2""""""""""E
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 ]],
   ents = {
+    B = { gun = 'axe', c = 100 },
     c = { prop = 'crate', loot = 'med' },
     A = { exit = 'home' },
     E = { exit = 'botanika', at = 'A', need = function() return P.used('Q') end, no = { 'Дверь на магнитном замке. Питания нет: сначала вентиляционная', 'A magnetic door. No power: the fan room first' } },

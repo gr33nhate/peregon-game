@@ -54,11 +54,11 @@ def texts():  # both languages everywhere
 
 
 def old_save():  # the state of version 0.4 must not break anything
-    e = Emu(state=json.dumps({'run': {'x': 1, 'seen': [1, 2]}, 'lang': 7})); assert any(z[0] == 'new' for z in e.zones()); e.press('new'); e.press('take', 'loader'); e.press('skip'); assert not e.problems(); return 'ok'
+    e = Emu(state=json.dumps({'run': {'x': 1, 'seen': [1, 2]}, 'lang': 7})); assert any(z[0] == 'new' for z in e.zones()); e.press('new'); e.press('face', 1); e.press('take', 'loader'); e.press('skip'); assert not e.problems(); return 'ok'
 
 
 def screens(**kw):  # every screen of the base and of the menu, forwards and back, in both languages
-    b = B.Bot('home', 3, **kw); b.look(); b.said = {}; b.press('new'); b.flow(); n = 0
+    b = B.Bot('home', 3, **kw); b.look(); b.said = {}; b.press('new'); b.press('face', 1); b.flow(); n = 0
     def tour(items):
         nonlocal n
         for path in items:
@@ -74,7 +74,7 @@ def screens(**kw):  # every screen of the base and of the menu, forwards and bac
 
 
 def look_around(**kw):  # the mode for a look around: everything is there, the real story is untouched by it
-    b = B.Bot('home', 5, **kw); b.look(); b.said = {}; b.press('new'); b.flow(); b.station('intro'); was = b.state(); e = b.e
+    b = B.Bot('home', 5, **kw); b.look(); b.said = {}; b.press('new'); b.press('face', 1); b.flow(); b.station('intro'); was = b.state(); e = b.e
     def go(*k): e.press(*k); e.shot()
     for k in ('menu', 'settings', 'dev'): go(k)
     lua = lambda s: e.do("local G, R, P = require('game'), require('raid'), require('place'); " + s)
@@ -92,7 +92,7 @@ def look_around(**kw):  # the mode for a look around: everything is there, the r
             elif any(z[0] == 'pick' for z in e.zones()): go('pick', max(z[1] for z in e.zones() if z[0] == 'pick'))
             else: break
         assert lua('return P.m.id').decode() == s; ammo = lua("return G.has('a9')"); go('menu'); go('dev'); go('plan'); go('back'); go('back'); go('map'); go('back')
-        for w in ('pistol', 'double', 'pump', 'rifle', 'knife'):
+        for w in ('pistol', 'double', 'pump', 'rifle', 'knife', ALL[n % 14], ALL[(n + 7) % 14]):
             lua(f"G.S.hero.hand = '{w}'"); hp = lua('return G.S.hero.hp')
             for k in ('right', 'up', 'fire', 'hit', 'load', 'wait'):
                 if any(z[0] == k for z in e.zones()): go(k)
@@ -138,7 +138,7 @@ def home(**kw):  # the station: any order of building, the walk, what is built i
 def pasts():  # four beginnings: a strong side, a weak one, a way of their own at the first station
     out = []
     for id, strong, weak in (('loader', 'force', 'talk'), ('guard', 'shoot', 'mech'), ('fitter', 'mech', 'force'), ('teacher', 'talk', 'shoot')):
-        e = Emu(); e.press('new'); e.shot(); e.press('take', id); lua = lambda s: e.do("local G, R, P = require('game'), require('raid'), require('place'); local h = G.S.hero; " + s)
+        e = Emu(); e.press('new'); e.press('face', 1); e.shot(); e.press('take', id); lua = lambda s: e.do("local G, R, P = require('game'), require('raid'), require('place'); local h = G.S.hero; " + s)
         assert lua(f"return h.{strong} == 2 and h.{weak} == 0") and lua("local n = 0; for _ in pairs(h.pk) do n = n + 1 end return n") == 1
         assert lua(f"local x = 'x' .. ('{strong}'):sub(1, 1); local a = h[x]; for _ = 1, 4 do G.xp('{strong}', 3) end return h[x] - a") == 18
         assert lua(f"local x = 'x' .. ('{weak}'):sub(1, 1); for _ = 1, 4 do G.xp('{weak}', 1) end return h[x]") == 2; e.press('skip'); e.shot()
@@ -166,10 +166,11 @@ def unrest():  # low morale: a warning, a strike, a warning, a riot; every answe
     lua("b.low, b.mood = 2, 90; G.news = {}; B.day(true)"); assert lua("return b.low == nil"); assert not e.problems(), e.problems()[:4]; return 'warning, strike, warning, riot, peace'
 
 
+ALL = ('axe', 'machete', 'crowbar', 'cleaver', 'pickaxe', 'revolver', 'snub', 'flare', 'silenced', 'smg', 'drum', 'lever', 'auto', 'crossbow')  # swung, then shot
 def lessons():  # the weapon of a kill decides what grows; no scale of nerves is left; what replaced it works
     b = B.Bot('home', 5); b.look(); b.said = {}; b.press('settings'); b.press('dev'); e = b.e; lua = lambda s: e.do("local G, R, P = require('game'), require('raid'), require('place'); local h = G.S.hero; " + s)
     lua("h.pk = {}; R.go('sklad'); G.S.scene = 'raid'; G.S.fl.god = false"); out = {}
-    for arm, want in (('knife', 'force'), ('pistol', 'shoot'), ('double', 'shoot'), ('pump', 'shoot'), ('rifle', 'shoot')):
+    for arm, want in (('knife', 'force'), ('pistol', 'shoot'), ('double', 'shoot'), ('pump', 'shoot'), ('rifle', 'shoot')) + tuple((k, 'force' if k in ALL[:5] else 'shoot') for k in ALL):
         xf, xs, left, got = lua("for _, k in ipairs(G.SKILLS) do h[k] = 0 end; h.xf, h.xs, h.xm, h.xt, h.due = 0, 0, 0, 0, nil; local arm = '" + arm + """'; h.hand = arm
           local f = P.st.foes[1]; local function free(i) return P.m.cell[i] == 0 and not P.block(i) and (P.foe(i) == nil or P.foe(i) == f) end
           for d = 1, 4 do for i in pairs(P.m.cell) do local x, y = P.xy(i); local a, b = x + P.DX[d], y + P.DY[d]
@@ -189,12 +190,12 @@ def lessons():  # the weapon of a kill decides what grows; no scale of nerves is
 
 
 def reading():  # a book opens and the game is where it was
-    b = B.Bot('home', 4, books=BOOKS); b.look(); b.said = {}; b.press('new'); b.flow(); b.station('intro'); b.press('mod', 'library'); b.press('books'); b.press('open', 2); assert b.e.H[b'opened'] == b'2'
+    b = B.Bot('home', 4, books=BOOKS); b.look(); b.said = {}; b.press('new'); b.press('face', 1); b.flow(); b.station('intro'); b.press('mod', 'library'); b.press('books'); b.press('open', 2); assert b.e.H[b'opened'] == b'2'
     b.e.do('H.env.on_leave(ctx)'); assert json.loads(b.e.saved)['g']['scene'] == 'base'; assert not b.e.problems(), b.e.problems()[:4]; return 'ok'
 
 
 def death():  # the end of a hero nobody comes for, and the way back to the morning
-    b = B.Bot('cruel', 2); b.look(); b.said = {}; b.press('new'); b.flow(); b.station('intro'); was = b.state(); b.press('line'); b.press('sel', 'sklad'); b.press('depart'); b.e.do("local G = require('game'); G.S.base.mood = 0; for _, f in pairs(G.S.base.folk) do f.op = -100 end; G.S.hero.hp = 1; G.S.fl.fellonce = true")
+    b = B.Bot('cruel', 2); b.look(); b.said = {}; b.press('new'); b.press('face', 1); b.flow(); b.station('intro'); was = b.state(); b.press('line'); b.press('sel', 'sklad'); b.press('depart'); b.e.do("local G = require('game'); G.S.base.mood = 0; for _, f in pairs(G.S.base.folk) do f.op = -100 end; G.S.hero.hp = 1; G.S.fl.fellonce = true")
     b.e.do("local R = require('raid'); local f = R.play; R.play = function(k) local ev = f(k); ev.dead = true; require('game').S.hero.hp = 0; R.play = f; return ev end"); b.press('up')
     k = b.name(); assert k in ('dead', 'next'), k
     if k == 'dead': b.press('dawn'); assert b.name() == 'base' and b.state() == was, (was, b.state())
@@ -202,7 +203,7 @@ def death():  # the end of a hero nobody comes for, and the way back to the morn
 
 
 def keys():  # the two buttons on the sides turn, Home opens the menu
-    e = Emu(); e.press('lang'); e.shot(); e.press('lang'); e.shot(); e.press('new'); e.press('take', 'guard'); e.press('skip'); d = lambda: e.do("return require('raid').p.d"); a = d(); e.key('up'); b = d(); e.key('down'); assert b == (a + 2) % 4 + 1 and d() == a, (a, b, d()); assert not e.problems(), e.problems()[:4]; e.key('back'); assert any(z[0] == 'quit' for z in e.zones()); e.key('back'); assert any(z[0] == 'up' for z in e.zones()); return 'ok'
+    e = Emu(); e.press('lang'); e.shot(); e.press('lang'); e.shot(); e.press('new'); e.press('face', 1); e.press('take', 'guard'); e.press('skip'); d = lambda: e.do("return require('raid').p.d"); a = d(); e.key('up'); b = d(); e.key('down'); assert b == (a + 2) % 4 + 1 and d() == a, (a, b, d()); assert not e.problems(), e.problems()[:4]; e.key('back'); assert any(z[0] == 'quit' for z in e.zones()); e.key('back'); assert any(z[0] == 'up' for z in e.zones()); return 'ok'
 
 
 TESTS = [('package', package), ('pictures', pictures), ('texts', texts), ('old save', old_save), ('screens', screens), ('screens large', screens, dict(big=True)), ('books', reading), ('lessons', lessons), ('pasts', pasts), ('unrest', unrest), ('look around', look_around), ('base walk', home), ('base walk en', home, dict(locale='en')), ('look around en', look_around, dict(locale='en')), ('death', death), ('keys', keys),

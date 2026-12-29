@@ -12,8 +12,8 @@ local function valve(first, other) return function(i)
 end end
 return {
   name = { 'Речная', 'Rechnaya' }, walls = { 'tile', 'conc', 'metal' }, ceil = 'vault', start = 'A',
-  about = { 'Половина станции под водой. Из насосной кто-то стучит по трубе.', 'Half the station is under water. Someone is knocking on a pipe in the pump room.' },
   goal = function() return G.is('anna') and { 'Ворота на Узловую открыты. Они на востоке', 'The gate to Uzlovaya is open, in the east' } or P.st.dry and { 'Вода ушла. Открой насосную', 'The water is gone. Open the pump room' } or { 'Кто-то стучит из насосной. Спусти воду: два вентиля', 'Someone knocks in the pump room. Drain the water: two valves' } end,
+  rel = { [1] = 'anchor', [2] = 'fish', [8] = 'gear' },
   rooms = { { 'Затопленная платформа', 'Flooded platform' }, { 'Решётчатый мост', 'Grated bridge' }, { 'Гардероб', 'Cloakroom' }, { 'Щитовая', 'Switchroom' }, { 'Отстойник', 'Settling tank' }, { 'Северный узел', 'North junction' }, { 'Южный сток', 'South drain' }, { 'Насосная', 'Pump room' }, { 'Склад насосов', 'Pump store' }, { 'Каптёрка', 'Store closet' } },
   plan = [[
 ###s##########################
@@ -27,9 +27,9 @@ k,,,,,c#,Y,c,,#~~~~b~~~~#,,,,#
 #%+%%%%%+%%%p%%%%%%%+%%p%%%%+#
 #====~~~~~~~~~~~~~~~=========#
 #..o...~~o~~~~~o~~~...o....o.#
-A...1....~~~~~~~~..........h.E
+A...1....~~~~~~~~............E
 #..o...~~o~~~~~o~~~...o..l.o.#
-#====~~~~~~~~~~~~~~~=========#
+#....~~~~~~~~~~~~~~~.......h.#
 ####+######D######+######!####
 #~~~~~~#,,,,,,,#,,,,,#___,__C#
 W~~7~~~#,N,,8,,L,,9,,#____c__#
@@ -48,11 +48,11 @@ W~~7~~~#,N,,8,,L,,9,,#____c__#
     end },
     N = { npc = 'anna', when = function() return not G.is('anna') end, talk = function()
       local function free(how) return function() G.set('anna', how); G.set('done_rechnaya'); G.diary('rechnaya'); G.count('helped'); if how == 'in' then B.join('anna') else G.rep('trade', 10) end; G.give('elec', 2) end end
-      return { who = 'anna', t = { 'Женщина с лампой стоит по колено в воде. «Двое суток стучу. Анна, инженер. Фильтры вашей станции тоже мои. Они сели? Конечно, сели».', 'A woman with a lamp stands knee-deep in water. "Two days I have been knocking. Anna, engineer. The filters of your station are mine too. They clogged? Of course they did."' }, o = {
+      return { who = 'anna', t = { 'Женщина с лампой стоит по колено в воде. «Который день стучу. Анна, инженер. Фильтры вашей станции тоже мои. Они сели? Конечно, сели».', 'A woman with a lamp stands knee-deep in water. "I have been knocking for days. Anna, engineer. The filters of your station are mine too. They clogged? Of course they did."' }, o = {
         { t = { 'Идём к нам. Будет дом и насосы', 'Come with us. A home and pumps' }, f = free('in'), to = say { '«Насосы, это уже разговор». Она открывает ворота с пульта и первой выходит в темноту.', '"Pumps, now you are talking." She opens the gate from the panel and walks into the dark first.' } },
         { t = { 'Научи меня чинить фильтр', 'Teach me to mend the filter' }, k = { 'mech', 1, 10 }, f = function() free('taught')(); G.xp('mech', 12); G.S.base.mods.water[2] = 100 end, to = say { 'Час объяснений, и ты понимаешь половину. Этого хватает. Она уходит на Узловую.', 'An hour of explaining and you understand half. It is enough. She leaves for Uzlovaya.' }, no = say { '«Нет, руки не те. Лучше уж я сама к вам».', '"No, wrong hands for it. I had better come myself."' } },
         { t = { 'Ты нам должна за спасение', 'You owe us for the rescue' }, f = function() free('debt')(); G.count('cruel'); G.give('token', 12) end, to = say { 'Она молча отсчитывает талоны. «В расчёте».', 'She counts out tokens in silence. "We are even."' } } } }
     end },
-    C = { prop = 'crate', loot = { { 'filter', 1 }, { 'medkit', 1 }, { 'a12', 4 }, { 'parts', 4 } } },
+    C = { prop = 'crate', loot = { { 'revolver', 6, 64 }, { 'filter', 1 }, { 'medkit', 1 }, { 'a12', 4 }, { 'parts', 4 } } },
   },
 }

@@ -46,6 +46,9 @@ class Py:
         self.emu.saved = s; return True
 
 
+BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]])
+
+
 class Emu:
     def __init__(self, state=None, size=(480, 800), wide=1., keys=None, pkg=ROOT / 'build/pkg', disk=None, books=None, seed=1, locale='ru', heap=2 << 20):
         self.pkg, self.wide, self.size, self.saved = pkg, wide, size, None
@@ -110,8 +113,12 @@ class Emu:
             elif k == b'text':
                 _, x, y, px, c, bold, s = o
                 for i in range(1 + bold): d.text((x + i, y + px * 13 // 20 + round(px * .36)), s.decode(), fill=ink(c), font=face(px), anchor='ls')
+            elif k == b'pattern':  # what exactly the screen of the reader looks like is not known: a plain ordered one here
+                _, x, y, w, h, kind, dens, c = o; yy, xx = np.mgrid[y:y + h, x:x + w]
+                on = (BAYER[yy % 4, xx % 4] * 100 < dens * 16) if kind == b'dot' else ((xx + yy) % 8 * 100 < dens * 8)
+                im.paste(ink(c), (x, y), Image.fromarray((on * 255).astype('u1')))
             elif k == b'image':
-                _, i, x, y, sx, sy, sw, sh, w, h = o; a, m = self.images[i]
+                _, i, x, y, sx, sy, sw, sh, w, h, inv = o; a, m = self.images[i]; a = a ^ m if inv else a
                 a, m = (Image.fromarray((v[sy:sy + sh, sx:sx + sw] * 255).astype('u1')).resize((w, h), Image.NEAREST) for v in (~a, m))
                 im.paste(a, (x, y), m)
         return im

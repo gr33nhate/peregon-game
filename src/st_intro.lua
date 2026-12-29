@@ -3,9 +3,13 @@ local G, P, Kit = require('game'), require('place'), require('kit')
 local say = Kit.say
 return {
   name = { 'Библиотечная', 'Bibliotechnaya' }, peace = true, walls = { 'tile', 'conc', 'metal' }, start = 'S',
-  ceil = function(_, y) return y < 9 and 'sky' or y < 14 and 'vault' or 'ceil' end,
+  ceil = function(_, y) return y < 7 and 'sky' or y < 14 and 'vault' or 'ceil' end,
+  lintel = function(x) return x == 8 and 'entry1' or 'entry' end, within = 'tile', -- the sign over the stairs; a house from the inside
+  faces = { 'entry', 'entry1', 'tile' },
+  zone = function(_, y) return y < 7 and 1 or y < 15 and 3 or 2 end,
   goal = { 'Спустись в метро и пройди за ворота', 'Go down to the metro and get behind the gates' },
-  rooms = { { 'Улица у библиотеки', 'Street by the library' }, { 'Гермоворота', 'The blast gates' } },
+  rel = { [2] = 'train', [3] = 'clock' },
+  rooms = { { 'Улица у библиотеки', 'Street by the library' }, { 'Гермоворота', 'The blast gates' }, { 'Вестибюль', 'Ticket hall' } },
   plan = [[
 HHHHHHHHHHHHHHHHHH
 H--{---(----}<---H
@@ -14,12 +18,12 @@ H--------------t-H
 H-a<--------C----H
 HHHHHH-----HHHHHHH
 HHHHHH-----HHHHHHH
-%%%%%%%---%%%%%%%%
+HHHHHHH,,,HHHHHHHH
 %%%%%%%,,,%%%%%%%%
 %%%j%%%,,,%%%j%%%%
 %,,,,,,,,,,,,,,,,%
 %,K,,,,,,,,,,,,G,%
-%,,,,,,,,,,,,,,,,%
+%,3,,,,,,,,,,,,,,%
 %%%%%%%,,,%%%%%%%%
 %%%%%%%,,,%%%%%%%%
 #######,,,,#######
@@ -61,7 +65,7 @@ HHHHHH-----HHHHHHH
       if G.is('hinge') then return say { '«Держится. Спасибо. Марк».', '"It holds. Thanks. I am Mark."' } end
       return { who = 'mark', t = { 'Парень в спецовке висит на рычаге ворот. «Привод заело! Подержи, а то не закроются!»', 'A lad in overalls hangs on the gate lever. "The drive is stuck! Hold it or they will not close!"' }, o = {
         { t = { 'Навалиться на рычаг', 'Throw your weight on the lever' }, f = function() G.set('hinge'); G.count('helped'); G.xp('force', 3) end, to = say { 'Рычаг идёт. Плечо гудит, но ворота готовы закрыться.', 'The lever gives. Your shoulder aches, but the gates are ready to close.' } },
-        { t = { 'Посмотреть, где заело', 'See where it is stuck' }, k = { 'mech', 1, 10 }, f = function() G.set('hinge'); G.count('helped'); G.xp('mech', 5) end, to = say { 'Монетка в шестерне. «Ну ты глазастый», смеётся он. Потом перестаёт.', 'A coin in the gear. "Sharp eyes," he laughs. Then he stops laughing.' }, no = say { 'Темно, ничего не видно. Он справляется сам, содрав ладони.', 'Too dark to see. He manages alone and skins his palms.' } },
+        { t = { 'Посмотреть, где заело', 'See where it is stuck' }, k = { 'mech', 1, 10 }, f = function() G.set('hinge'); G.count('helped'); G.xp('mech', 5) end, to = say { 'Монетка в шестерне. «Ну ты глазаст{ый|ая}», смеётся он. Потом перестаёт.', 'A coin in the gear. "Sharp eyes," he laughs. Then he stops laughing.' }, no = say { 'Темно, ничего не видно. Он справляется сам, содрав ладони.', 'Too dark to see. He manages alone and skins his palms.' } },
         { t = { 'Пройти мимо', 'Walk past' } } } }
     end },
     X = { exit = 'gates', look = 'gate', label = { 'Войти', 'Enter' } },

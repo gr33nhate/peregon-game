@@ -2,8 +2,8 @@ local G, P, Kit = require('game'), require('place'), require('kit')
 local say = Kit.say
 return {
   name = { 'Арсенальная', 'Arsenalnaya' }, walls = { 'conc', 'metal', 'brick' }, ceil = 'ceil', start = 'A',
-  about = { 'Склад оружия, который замолчал. Теперь там банда Шрама.', 'An armoury that fell silent. Scar\'s gang holds it now.' },
   goal = function() return G.has('orders', 1) and { 'Отнеси приказ Корневу на Казарменную', 'Take the order to Kornev at Kazarmennaya' } or G.is('pact_mil') and { 'Здесь больше делать нечего', 'Nothing more to do here' } or { 'Найди сейф дежурного. Код где-то рядом', 'Find the duty safe. The code is somewhere near' } end,
+  rel = { [1] = 'torch', [3] = 'helmet', [7] = 'gasmask' },
   rooms = { { 'Разгрузочная платформа', 'Loading platform' }, { 'Пост', 'Checkpoint' }, { 'Стеллажи', 'Racks' }, { 'Оружейная', 'Gun room' }, { 'Сейфовая', 'Strongroom' }, { 'Лагерь мародёров', 'Raiders\' camp' }, { 'Минный коридор', 'Mined corridor' }, { 'Вентканал', 'Air duct' } },
   plan = [[
 ##############################
@@ -19,7 +19,7 @@ A,,1,,,,,,,,c,,,,,,,,,,,,,,,,#
 #===========================,#
 ##+######&&&+&&&######!###+###
 #,,,,,,#&,,,,,,,&#,,,,,,#,,,,#
-#,,,,,,#&,G,4,R,&#,c,,B,#,,,,#
+#,,,,,,#&,G,4,R,&#,c,,B,#,E,,#
 #,,b,,,#&,,,,,,,&#,,,,,,L,7,,#
 #,,,,m,#&,,M,,,,&######k#,,,,#
 #,,,,,,+&&&&&&&&&&&&&&&&&,,,,#
@@ -29,6 +29,7 @@ A,,1,,,,,,,,c,,,,,,,,,,,,,,,,#
 %%%%%%%%%&&&&&&&&&&&&&&&&&&&&&
 ]],
   ents = {
+    E = { gun = 'auto', c = 66, n = 12 },
     c = { prop = 'crate', loot = 'arms' },
     A = { exit = 'home' },
     N = { text = { 'Пост охраны. На стене выцарапано: «Код сейфа, год открытия станции. Генерал, вы же сами просили запомнить: 1938».', 'Checkpoint. Scratched on the wall: "Safe code is the year the station opened. General, you asked us to remember it yourself: 1938."' } },
