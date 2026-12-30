@@ -17,15 +17,17 @@ local AIM = {
   konechnaya = function() return P.st.met and not P.used('Q') and 'Q' or 'V' end,
   prospekt = function() return not G.is('depo_key') and not P.is_open('D') and P.st.gate and 'C' or 'E' end,
 }
-local far, key, plan
+local far, key, revision
 local function aim()
   local m = P.m
   local f = AIM[m.id]
   local a = f and f()
   local i = a and (type(a) == 'number' and m.rooms[a] and m.rooms[a].at or m.at[a])
   if not i then far = nil; return end
-  if plan == m and key == i and far then return i end
-  plan, key, far = m, i, { [i] = 0 }
+  if m.route == far and far and key == i and revision==m.revision then return i end
+  revision=m.revision
+  key, far = i, { [i] = 0 }
+  m.route=far
   local list, n, step = { i }, 1, { 1, -1, m.w, -m.w }
   while list[n] do -- through all the doors, the locked ones too: it is they that the aim is about
     local q = list[n]
@@ -35,7 +37,7 @@ local function aim()
       if not far[z] and (c == 0 or c == 2 or c == 3) then
         far[z] = far[q] + 1
         local e = P.ent(z)
-        if not (e and e.prop and P.block(z)) or n == 1 then list[#list + 1] = z end
+        if e and (e.prop or e.npc) and P.block(z) then far[z]=nil else list[#list + 1]=z end
       end
     end
     n = n + 1
@@ -70,10 +72,11 @@ function S.plates(x, y, d) -- { x, y, name, on the way?, arrow }; dots of the vi
   if m.d.home then return out end
   local here = P.i(x, y)
   local mine = m.room[here]
-  local _, goal = S.way(x, y, d)
+  local way, goal = S.way(x, y, d)
+  local dx,dy,W,H=DX[d],DY[d],m.w,m.h
   local function cell(f, s)
-    local u, v = x + f * DX[d] - s * DY[d], y + f * DY[d] + s * DX[d]
-    return P.inside(u, v) and P.i(u, v)
+    local u,v=x+f*dx-s*dy,y+f*dy+s*dx
+    if u>=0 and u<W and v>=0 and v<H then return v*W+u+1 end
   end
   local function named(i, a, from) -- what is behind a door that is entered in the direction a
     local e = m.ent[i]
@@ -89,18 +92,20 @@ function S.plates(x, y, d) -- { x, y, name, on the way?, arrow }; dots of the vi
   for f = 0, 4 do
     for s = -2, 2 do
       local i = cell(f, s)
+      if i and m.cell[i]~=2 and m.cell[i]~=3 and not (m.ent[i] and m.ent[i].d.exit) then i=nil end
       if i and f > 0 and (f > 1 or s >= -1 and s <= 1) then -- a door ahead
         local b = cell(f - 1, s)
-        if b and not P.wall(b) and P.clear(here, b) then
+        if b and not P.wall(b) then
           local n = named(i, d, m.room[b])
-          if n then add(240 + s * (f == 1 and 200 or WID[f]), 208 - HALF[f] * 9 // 10, i, n) end
+          if n and P.clear(here,b) then add(240 + s * (f == 1 and 200 or WID[f]), 208 - HALF[f] * 9 // 10, i, n) end
         end
       end
       if s ~= 0 and i and f < 4 then -- a door at the side
         local e = s > 0 and 1 or -1
         local b = cell(f, s - e)
-        if b and not P.wall(b) and P.clear(here, b) then
+        if b and not P.wall(b) then
           local n = named(i, (d - 1 + e) % 4 + 1, m.room[b])
+          if n and not P.clear(here,b) then n=nil end
           local z = f * 100 + 23 -- how far its middle is, in hundredths of a cell
           local px = 240 + e * (s * e * 2 - 1) * 12300 // z
           if n and (f == 0 or px < 6 or px > 474) then if f < 2 then add(s > 0 and 480 or 0, 190, i, n, s) end
@@ -115,6 +120,6 @@ function S.plates(x, y, d) -- { x, y, name, on the way?, arrow }; dots of the vi
     local r = m.room[i]
     if r and mine and r ~= mine then add(240, 118, i, m.rooms[r].name, 0); break end
   end
-  return out
+  return out,way
 end
 return S

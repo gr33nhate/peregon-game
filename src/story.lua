@@ -15,7 +15,7 @@ T.GATES = {
 T.CITY = { { 'c_city', { 'Небо было на месте. Ты забыл{|а}, какое оно большое.', 'The sky was still there. You had forgotten how big it is.' } } }
 T.RIDE = { { 'c_ride', { 'Дрезина шла сквозь темноту, и колёса считали стыки. На каждой станции кто-то зажигал лампу.', 'The trolley ran through the dark and the wheels counted the joints. At every station someone lit a lamp.' } } }
 T.ENDS = {
-  line = { 'c_end_line', { 'В полночь зазвонили все телефоны сразу. Клиническая. Казарменная. Узловая. Библиотечная. Вера сняла трубку и сказала: «Конечная слушает».', 'At midnight all the telephones rang at once. Klinicheskaya. Kazarmennaya. Uzlovaya. Bibliotechnaya. Vera picked up and said: "Konechnaya is listening."' } },
+  line = { 'c_end_line', { 'В полночь зазвонили все телефоны сразу. Клиническая. Казарменная. Узловая. Библиотечная. Вера сняла трубку и сказала: «Конечная слушает».', 'At midnight all the telephones rang at once. Klinicheskaya. Kazarmennaya. Uzlovaya. Bibliotechnaya. Vera picked up and said: "Last Station is listening."' } },
   home = { 'c_end_home', { 'Веру встречала вся платформа. Глеб Петрович вынес книгу, которую ждал назад. Она вынула из неё закладку и села читать дальше.', 'The whole platform came out to meet Vera. Gleb Petrovich brought out the book he had been waiting for. She took out the bookmark and went on reading.' } },
   quiet = { 'c_end_quiet', { 'Ты вернул{ся один|ась одна} и сел{|а} к телефону. В трубке было пусто. Ты открыл{|а} книгу и начал{|а} читать. Где-то далеко постучали по трубе.', 'You came back alone and sat down by the telephone. The line was empty. You opened a book and began to read. Somewhere far away someone knocked on a pipe.' } },
 }
@@ -26,7 +26,7 @@ T.ABOUT = {
   arsenal = { 'Склад оружия, который замолчал. Теперь там банда Шрама.', 'An armoury that fell silent. Scar\'s gang holds it now.' },
   botanika = { 'Станция-огород. Один садовник, сто грядок и что-то живое в дальней теплице.', 'A garden station. One gardener, a hundred beds and something alive in the far greenhouse.' },
   depo = { 'Мёртвые поезда и одна дрезина с мотором. Если найти к ней катушку.', 'Dead trains and one motor trolley. If you find a coil for it.' },
-  kazarma = { 'Военные с первого дня ждут приказа. Приказа нет, а порядок есть.', 'Since the first day the soldiers have been waiting for an order. There is no order, but there is discipline.' },
+  kazarma = { 'Военные с первого дня ждут приказа. Приказа нет, а порядок есть.', 'The soldiers have waited for an order since day one. There is no order, but there is discipline.' },
   klinika = { 'Врачи никого не впускают. За стеклом кашляют дети.', 'The medics let nobody in. Children are coughing behind the glass.' },
   konechnaya = { 'Здесь кто-то читал вслух каждый вечер.', 'Someone read aloud here every evening.' },
   prospekt = { 'Поверхность. Воздуха нет, только фильтры. За сквером спуск к военным.', 'The surface. No air but the filters. The military gate is past the square.' },
@@ -39,7 +39,7 @@ local D = {
   dog = { 'Пёс идёт следом. Назвали Гайкой', 'The dog follows. We called it Rivet' }, sklad = { 'Складская снова со светом', 'Skladskaya has light again' }, rechnaya = { 'Спас{|ла} Анну из затопленной насосной', 'Saved Anna from the flooded pump room' }, pass = { 'Фома дал пропуск на ветки', 'Foma gave me the pass' },
   klinika = { 'У врачей снова есть воздух', 'The medics have air again' }, serum = { 'Дети на Клинической будут жить', 'The children at Klinicheskaya will live' }, mask = { 'У меня есть противогаз', 'I have a gas mask' }, moss = { 'Светящийся мох в склянке', 'Glowing moss in a vial' }, kazarma = { 'Корнев пропустил на Арсенальную', 'Kornev let me through to Arsenalnaya' },
   orders = { 'Военные получили свой приказ', 'The soldiers got their order' }, arsenal = { 'Наш{ёл|ла} пакет в сейфе Арсенала', 'Found the packet in the Arsenal safe' }, shram = { 'Встретил{ся|ась} со Шрамом', 'Met Scar' }, rubble = { 'Тоннель завален. Дальше только по улице', 'The tunnel is blocked. Only the street is left' }, zarechnaya = { 'Лифт наверх работает', 'The lift to the surface works' },
-  tape = { 'Кассета с Голосом', 'A tape of the Voice' }, library = { 'Голос это Вера С. с Конечной', 'The Voice is Vera S. of Konechnaya' }, letter = { 'Записка для Таси', 'A note for Tasya' }, trolley = { 'Дрезина на ходу', 'The trolley runs' }, depo = { 'Еду на Конечную', 'On the way to Konechnaya' }, fallen = { 'Меня принесли домой без сознания', 'They carried me home unconscious' }, ['end'] = { 'Дош{ёл|ла}', 'I made it' },
+  tape = { 'Кассета с Голосом', 'A tape of the Voice' }, library = { 'Голос это Вера С. с Конечной', 'The Voice is Vera S. of Last Station' }, letter = { 'Записка для Таси', 'A note for Tasya' }, trolley = { 'Дрезина на ходу', 'The trolley runs' }, depo = { 'Еду на Конечную', 'On the way to Last Station' }, fallen = { 'Меня принесли домой без сознания', 'They carried me home unconscious' }, ['end'] = { 'Дош{ёл|ла}', 'I made it' },
 }
 function T.diary(k)
   local a, b = k:match('^(%l+):(%w+)$')
@@ -52,7 +52,7 @@ function T.diary(k)
 end
 
 T.HELP = {
-  { { 'Цель', 'The aim' }, { 'Найди, кто читал по телефону, и доберись до Конечной. База должна жить: каждая вылазка это день, за день люди едят и пьют.\nНа станции не нужно убивать всех. Найди нужное и иди дальше или вернись домой теми же воротами.', 'Find out who was reading on the telephone and reach Konechnaya. The base must live: every trip is a day, and people eat and drink.\nYou need not kill everyone at a station. Find what you need and go on, or return home by the same gate.' } },
+  { { 'Цель', 'The aim' }, { 'Найди, кто читал по телефону, и доберись до Конечной. База должна жить: каждая вылазка это день, за день люди едят и пьют.\nНа станции не нужно убивать всех. Найди нужное и иди дальше или вернись домой теми же воротами.', 'Find out who was reading on the telephone and reach Last Station. The base must live: every trip is a day, and people eat and drink.\nYou need not kill everyone at a station. Find what you need and go on, or return home by the same gate.' } },
   { { 'Вылазка', 'A trip' }, { 'Один шаг, один выстрел, одно действие это ход. Потом ходят враги. Поворот бесплатный.\nСтрока под картинкой говорит, что враг сделает: «целится» значит, что пора уйти с линии. Ящик закрывает от выстрела.\n«Прицел» точнее, но тратит лишний ход. «Вещи»: всё, что у тебя с собой, вместе с оружием.', 'One step, one shot, one action is a turn. Then the enemies move. Turning is free.\nThe line under the picture tells what the enemy is about to do: "takes aim" means leave the line of fire. A crate stops a shot.\n"Aim" is more accurate but takes one more turn. "Things" holds all you carry, weapons too.' } },
   { { 'Преграды и улица', 'Obstacles and streets' }, { 'Нож рубит дерево. На металле и бетоне останутся царапины. Кувалда ломает ограды и треснувшие стены. Ищи её во дворе Складской.\nДля выхода по лестнице нужны противогаз и фильтр. Во дворах ищи записки с тайниками.', 'Cut wood with the knife. It only scratches metal and concrete. The hammer in the warehouse yard breaks fences and cracked walls.\nBring a mask and filter to climb the stairs. Search the yards for notes about buried supplies.' } },
   { { 'Герой', 'The hero' }, { 'Нож учит силе: удар тяжелее, здоровья больше, двери поддаются. Ружья учат стрельбе. Ремонт учит механике, люди учат разговору. На уровнях 2, 4 и 6 выбираешь черту.\nЧай и кресло в библиотеке до завтра облегчают все проверки.\nИгра считает всё: выстрелы, помощь, ложь. От этого меняются события, цены и конец.', 'The knife teaches strength: heavier blows, more health, doors give way. Guns teach shooting. Repairs teach mechanics, people teach talking. At levels 2, 4 and 6 you choose a perk.\nTea and the library armchair make every check easier until tomorrow.\nThe game counts everything: shots, help, lies. Events, prices and the ending change with it.' } },
@@ -81,7 +81,7 @@ function T.goal() -- where to go now and why; sometimes two stations will do
   local also = not f.pact_mil and { 'Военные всё ещё ждут приказа.', 'The soldiers are still waiting for an order.' } or { 'Детям на Клинической нужна сыворотка.', 'The children at Klinicheskaya need serum.' }
   local function with(a, t) return more and { a, more } or { a }, more and { '{a} {b}', '{a} {b}', p = { a = t, b = also } } or t end
   if not f.done_depo then return with('depo', { 'Почини дрезину и переведи стрелки.', 'Fix the trolley and set the points.' }) end
-  return with('konechnaya', { 'Голос ждёт на Конечной.', 'The Voice is waiting at Konechnaya.' })
+  return with('konechnaya', { 'Голос ждёт на Конечной.', 'The Voice is waiting at Last Station.' })
 end
 
 function T.last(k) -- the last page; the home without Gleb Petrovich is another one

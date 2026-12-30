@@ -22,7 +22,7 @@ local COMMON = {
 P.SOLID = setmetatable({ van=true, jeep=true, wagon=true, birch=true, pine=true, shrub=true, railguard=true,  bin = true, tv = true, fan = true, chair = true, extinguisher = true,  crate = true, barrel = true, column = true, table = true, bed = true, genset = true, bench = true, car = true, tree = true, trolley = true, plants = true, lamp = true }, { __index = function(_, k) return k:sub(1, 3) == 'it_' and k ~= 'it_none' end })
 
 local yards = require('surface')
-local built = {}
+local built,K = {},{}
 function P.hall(m,i)
   local room=m.d.home and m.room[i] or m.area[i]
   if m.d.home then return room==5 or room==9 end
@@ -30,28 +30,14 @@ function P.hall(m,i)
   return not m.d.outside and (room==1 or (m.id=='depo' or m.id=='botanika') and room==5)
 end
 -- plan -> cells: { solid, face, floor, thing, room }
--- Sculptures in the walls: every place has its own, so that places can be told apart. They stand opposite doors first, then at even steps.
+-- Each niche has an explicit room, x, y and subject. Only the room side
+-- shows the carving. The opposite side stays a normal wall.
 local function carve(m)
-  local d, W, plain, taken = m.d, m.w, {}, {}
-  m.rel = {}
-  for k = 1, 3 do plain[d.walls[k]] = k < 3 or d.walls[k] ~= 'train' end
-  local function near(i, r) for q, _ in pairs(taken) do if math.abs((q - 1) % W - (i - 1) % W) + math.abs((q - 1) // W - (i - 1) // W) < r then return true end end end
-  for pass = 1, 2 do
-    for i = 1, W * m.h do
-      if m.cell[i] == 1 and not m.ent[i] and plain[m.face[i]] and not taken[i] then
-        for k = 1, 4 do
-          local s = DX[k] + DY[k] * W
-          local q = i + s
-          local name = m.cell[q] == 0 and not m.ent[q] and d.rel[m.room[q]]
-          if name and (i - 1) % W + DX[k] >= 0 then
-            local a, n = q, 0
-            while m.cell[a] == 0 do a, n = a + s, n + 1 end
-            local good = pass == 1 and (m.cell[a] == 2 or m.cell[a] == 3) and n >= 2 or pass == 2 and ((i - 1) % W + (i - 1) // W * 2) % 4 == 1
-            if good and not near(i, pass == 1 and 3 or 4) then m.rel[i] = { [m.room[q]] = 'stone+rel_' .. name }; taken[i] = true; break end
-          end
-        end
-      end
-    end
+  m.rel={}
+  for _,q in ipairs(m.d.rel) do
+    local i=q[3]*m.w+q[2]+1
+    assert(m.cell[i]==1 and not m.ent[i] and q[4]~='train',m.id)
+    m.rel[i]={[q[1]]='stone+rel_'..q[4]}
   end
 end
 function P.build(id)
@@ -62,6 +48,7 @@ function P.build(id)
   for l in d.plan:gmatch('[^\n]+') do rows[#rows + 1] = l end
   m.h, m.w = #rows, #rows[1]
   local W = m.w
+  for i=#K+1,m.w*m.h do K[i]='c'..i end
   for y = 0, m.h - 1 do
     assert(#rows[y + 1] == W, id .. ': row ' .. y .. ' is ' .. #rows[y + 1] .. ' long, not ' .. W)
     local last = 'conc'
@@ -139,8 +126,6 @@ function P.build(id)
   return m
 end
 
-local K = {} -- keys of the save: a table with keys of numbers would not survive JSON
-for i = 1, 1200 do K[i] = 'c' .. i end
 P.K = K
 function P.letter(c) return P.m.at[c] end
 function P.open(c) for i, e in pairs(P.m.ent) do if e.c == c then P.st.open[K[i]] = true end end end
@@ -188,6 +173,9 @@ function P.enter(id)
   end
   return m
 end
+function P.release()
+  P.m,P.st,P.seen,built=nil,nil,nil,{}
+end
 function P.keep() -- what has been seen, four cells in a letter
   if not P.m then return end
   local out, seen = {}, P.seen
@@ -212,7 +200,7 @@ function P.wall(i) -- does it stop a step and the eye
   local c = P.m.cell[i]
   if c == 0 then return false end
   if c == nil then return true end
-  if P.st.open[K[i]] then return false end
+  if c~=1 and P.st.open[K[i]] then return false end
   return true
 end
 function P.damage(i) return P.st.damage and P.st.damage[K[i]] or 0 end
@@ -274,7 +262,7 @@ function P.paths(from, mode, limit)
       local q = i + step[k]
       if not far[q] then
         local c = cell[q]
-        if c == 0 or c and (open[K[q]] or mode and c == 2) then
+        if c == 0 or c and c~=1 and (open[K[q]] or mode and c == 2) then
           local e = P.m.ent[q]
           if not e or not P.block(q) then far[q] = f; list[#list + 1] = q end
         end
@@ -298,13 +286,13 @@ function P.clear(a, b, things) -- a straight line of sight between two cells
   return true
 end
 function P.look(x, y, d) -- marks what the player sees now
-  local seen, W = P.seen, P.m.w
+  local seen, W, H, dx, dy = P.seen, P.m.w, P.m.h, DX[d], DY[d]
   local me = P.i(x, y)
   for a = -1, 1 do for b = -1, 1 do if P.inside(x + a, y + b) then seen[me + a + b * W] = true end end end
   for f = 1, 6 do for s = -f, f do
-    local u, v = x + f * DX[d] - s * DY[d], y + f * DY[d] + s * DX[d]
-    if P.inside(u, v) then
-      local i = P.i(u, v)
+    local u,v=x+f*dx-s*dy,y+f*dy+s*dx
+    if u>=0 and u<W and v>=0 and v<H then
+      local i = v*W+u+1
       if not seen[i] and P.clear(me, i) then
         seen[i] = true
         if not P.wall(i) then for a = -1, 1 do for b = -1, 1 do local q = i + a + b * W; if P.inside(u + a, v + b) and P.wall(q) then seen[q] = true end end end end

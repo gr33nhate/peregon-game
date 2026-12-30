@@ -259,7 +259,7 @@ def print_(l, a, dark=.0): return press.ink(np.where(a, bright(l), dark), 'front
 def build():
     """pictures 480 wide: base0, room_*; cut-outs: s_* (on the station), b_* (in the room near) -> ink, mask, x, y; and the things before the eyes: light, mask"""
     J = jobs(); pics, cuts = {}, {}
-    views = [('',0),('_side',90),('_rear',180),('_left',-90)]
+    views = [('',0),('_side',-90),('_rear',180),('_left',90)]  # the side view looks to the left, as in atlas.py
     angles = [(k,i,key,yaw) for k in ROOMS for i in (1,2,3,'1b','2b','3b') for key,yaw in views]
     with mp.Pool(min(8,max(1,mp.cpu_count()-2))) as pool:
         out = dict(pool.imap_unordered(_run,J.items(),1))

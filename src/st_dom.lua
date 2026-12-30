@@ -78,7 +78,9 @@ function L.ready(m) -- before the walk: things and people are put where they are
     m.own = true
     for k, at in pairs(AT) do for n, d in ipairs(BESIDE) do
       m.ent[(at[2] + d[2]) * m.w + at[1] + d[1] + 1] = { c = k .. n, d = { room = k, at = n, beside = true, prop = 'it_' .. k .. n .. 'b', label = { 'Осмотреть', 'Look' }, when = here(k, n), act = function() return L.look(k, n) end } }
-    end end
+    end
+      for y = 2, 3 do m.ent[(at[2] + y) * m.w + at[1] + 1].front = 4 end -- the third thing stands with its back to the wall on the west
+    end
   end
   for i, r in pairs(m.room) do local k = NAME[r]; if k and m.cell[i] == 0 and m.floor[i] ~= 'rail' then m.floor[i] = lived(k) and FLOORS[k] or 'conc' end end
   local free = {}

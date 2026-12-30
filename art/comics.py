@@ -241,19 +241,23 @@ def c_dog():
     p = Pic(40); p.noise(14, 2, 100); p.poly([(0, N), (0, 700), (N, 700), (N, N)], 80); p.glow(480, 420, 620, 130)
     l, a = beasts.dog(False); l = np.asarray(l, 'float32'); l = l / max(1., l.max()); a = np.asarray(a, 'float32'); m = Image.fromarray(((a > a.max() / 2) * 255).astype('uint8')).resize((800, 800), Image.LANCZOS); f = Image.fromarray((np.clip(l * 1.25, 0, 1) * 255).astype('uint8')).resize((800, 800), Image.LANCZOS)
     p.im.paste(235, (80, 90), m.filter(ImageFilter.MaxFilter(9))); p.im.paste(f, (80, 90), m); p.d = ImageDraw.Draw(p.im); p.d.ellipse((380, 860, 580, 930), fill=200, outline=0, width=8); p.d.ellipse((400, 868, 560, 902), fill=40); return p
-STROKES = [  # the name of the game in Chinese, drawn by hand: no font may be put into the package and none is copied. Two signs in squares of 100
-    [((8, 14), (94, 14)), ((14, 14), (14, 90)), ((8, 90), (96, 90)), ((78, 24), (30, 78)), ((32, 34), (80, 76))],
-    [((12, 4), (24, 18)), ((12, 26), (12, 98)), ((38, 12), (90, 12)), ((90, 12), (90, 92)), ((90, 92), (76, 92)), ((34, 36), (68, 36)), ((34, 36), (34, 80)), ((68, 36), (68, 80)), ((34, 57), (68, 57)), ((34, 80), (68, 80))]]
+STROKES = [  # the name of the game in Chinese, drawn by hand: no font may be put into the package and none is copied. Three signs in squares of 100
+    [((30, 4), (12, 30)), ((12, 30), (34, 30)), ((34, 30), (8, 58)), ((8, 58), (40, 54)), ((5, 90), (40, 80)),
+     ((62, 2), (45, 32)), ((58, 16), (90, 16)), ((90, 16), (44, 62)), ((56, 30), (98, 60)), ((60, 64), (78, 73)), ((52, 82), (76, 96))],
+    [((50, 0), (50, 32)), ((50, 15), (84, 15)), ((20, 33), (82, 33)), ((20, 33), (20, 64)), ((82, 33), (82, 64)), ((20, 64), (82, 64)),
+     ((14, 78), (5, 97)), ((34, 79), (39, 95)), ((57, 79), (63, 95)), ((78, 77), (93, 97))],
+    [((22, 2), (27, 13)), ((4, 24), (46, 24)), ((13, 38), (19, 68)), ((39, 36), (32, 68)), ((3, 86), (48, 79)),
+     ((72, 0), (72, 46)), ((72, 21), (98, 21)), ((55, 48), (95, 48)), ((55, 48), (55, 94)), ((95, 48), (95, 94)), ((55, 94), (95, 94))]]
 def strokes(p, x, y, k, w, fill):
     for n, sign in enumerate(STROKES):
         for a, b in sign:
             (ax, ay), (bx, by) = ((x + (n * 128 + u) * k, y + v * k) for u, v in (a, b)); d = max(1., ((bx - ax) ** 2 + (by - ay) ** 2) ** .5); u, v = (bx - ax) / d * w / 2, (by - ay) / d * w / 2
             p.d.polygon([(ax - u - v, ay - v + u), (ax - u + v, ay - v - u), (bx + u + v, by + v - u), (bx + u - v, by + v + u)], fill=fill)
-def c_title(name='ПЕРЕГОН'):
+def c_title(name='КОНЕЧНАЯ'):
     p = Pic(4); tunnel(p, 480, 470, 66, 9, True, 230); p.glow(480, 470, 300, 190); p.fig('man_hero', 480, 800, 380, flat=0, edge=235); p.fig('prop_lamp', 590, 800, 0) if False else None
     p.shade([(0, 0), (N, 0), (N, 210), (0, 210)], .35, 40)
-    if name == '区间':
-        for w, c in ((52, 0), (20, 255)): strokes(p, 302, 44, 1.56, w, c)
+    if name == '终点站':
+        for w, c in ((46, 0), (17, 255)): strokes(p, 178, 40, 1.7, w, c)
         return p
     for y, s, t in ((128, 146, name),):
         f = ImageFont.truetype(BLACK, s)
@@ -261,7 +265,7 @@ def c_title(name='ПЕРЕГОН'):
         p.d.text((N / 2, y), t, fill=0, font=f, anchor='mm', stroke_width=16); p.d.text((N / 2, y), t, fill=255, font=f, anchor='mm')
     return p
 PICS = {'c_news': c_news, 'c_siren': c_siren, 'c_street': c_street, 'c_gate1': lambda: c_gate(150, 1), 'c_gate2': lambda: c_gate(34, 2), 'c_gate3': lambda: c_gate(0, 3), 'c_weeks': c_weeks, 'c_sky': c_sky, 'c_radio': c_radio, 'c_rubble': c_rubble, 'c_city': c_city, 'c_library': c_library,
-        'c_ride': c_ride, 'c_end_line': c_end_line, 'c_end_home': c_end_home, 'c_end_quiet': c_end_quiet, 'c_dead': c_dead, 'c_title': c_title, 'c_title_zh': lambda: c_title('区间'), 'c_title_en': lambda: c_title('PEREGON'), 'dog': c_dog}
+        'c_ride': c_ride, 'c_end_line': c_end_line, 'c_end_home': c_end_home, 'c_end_quiet': c_end_quiet, 'c_dead': c_dead, 'c_title': c_title, 'c_title_zh': lambda: c_title('终点站'), 'c_title_en': lambda: c_title('LAST STATION'), 'dog': c_dog}
 
 
 # ---- the base: seven rooms in parallel projection ----

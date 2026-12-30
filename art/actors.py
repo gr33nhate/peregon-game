@@ -12,7 +12,9 @@ from models import Model, rot, figure, punch
 from sprites import scaled, cut, trim, edge
 import arms, arsenal, atlas, beasts, icons, press
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-WM = [201.6, 115.2, 76.9, 54.9, 38.4]; R = .431     # the width of a cell in its middle, at every distance
+# Anchor foreground figures on the near half of the cell. The side offsets
+# in view.lua follow the same perspective. Only the first two steps change.
+WM = [320., 134.4, 76.9, 54.9, 38.4]; R = .431     # the width of a cell in its middle, at every distance
 
 
 def skins(m, coat, legs, hair):
@@ -222,10 +224,10 @@ def build():
                     ink[:,::-1],mask[:,::-1],-x-ink.shape[1],y)
     # Only a conversational partner in the centre gets the close perspective.
     for key in ['man_'+k for k in MEN if not k.endswith('_b')] + [k for k in atlas.POSES if k.startswith('man_')]:
-        i,m,x,y=distance(*art[key],1,1.31,gain=.935)
-        out['near_'+key+'1']=(i,m,x,y+38)
+        i,m,x,y=distance(*art[key],1,1.12,gain=.935)
+        out['near_'+key+'1']=(i,m,x,y+14)
         if '_side' in key:
-            out['near_'+key.replace('_side','_left')+'1']=(i[:,::-1],m[:,::-1],-x-i.shape[1],y+38)
+            out['near_'+key.replace('_side','_left')+'1']=(i[:,::-1],m[:,::-1],-x-i.shape[1],y+14)
     for k in WEAPONS:  # the same weapon dropped on the floor, a little squashed by the angle of the look
         ink = art['side_' + k]; h, w = ink.shape
         q = Image.fromarray(np.pad(ink, 1).astype('uint8') * 255); ImageDraw.floodfill(q, (0, 0), 90)  # what is outside the outline

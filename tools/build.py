@@ -69,16 +69,19 @@ def cutout(ink, m, x, y):  # the byte 30 is the middle of the view
     return rows + np.packbits(m, axis=1).tobytes() + np.packbits(ink, axis=1).tobytes(), m.shape[1] // 8, m.shape[0], (240 + x - pad) // 8, y
 
 
-GLYPHS = {}
+GLYPHS, WALLS = {}, set()
+SCREENS = ('', 480, 1.), ('688', 688, 1.43), ('758', 752, 1.28)  # X4 Pro, Classic and Neo; X4 Ultra; X6 (a row of a layer is whole bytes)
 def pictures():
     KEEP.mkdir(parents=True, exist_ok=True); seal = hashlib.sha256((ROOT / 'art/blocks.py').read_bytes() + (ROOT / 'art/textures.py').read_bytes() + (ROOT / 'art/press.py').read_bytes()).hexdigest()[:10]
     with mp.Pool(min(8, max(1, mp.cpu_count() - 2))) as pool:
-        out = {k: (b, 0, 0, 0, 0) for k, b in pool.imap_unordered(_piece, [(n, seal) for n in needed()], 2)}
+        out = {k: (b, 0, 0, 0, 0) for k, b in pool.imap_unordered(_piece, [(n, seal) for n in needed()], 2)}; WALLS.update(k for k in out if ':' not in k)
     spr, _, sheet = actors.build()
     for k, v in spr.items(): out[k] = cutout(*v)
-    caps, where = letters.sheet(); top = len(sheet[0]); GLYPHS['glyphs.lua'] = letters.lua({s: [(x, y + top, w) for x, y, w in q] for s, q in where.items()}).encode()
-    for k, a in (('sheet', np.vstack([sheet[0], caps])), ('arms', sheet[1])):
-        a = np.asarray(a, bool); assert a.shape[1] == 480 and len(a) <= 800, a.shape; out[k] = np.packbits(a, axis=1).tobytes(), 60, len(a), 0, 0
+    big = {'arms': sheet[1]}
+    for name, wide, k in SCREENS:  # things and letters; the letters are drawn anew for every width of a screen
+        big['sheet' + name], where = letters.sheet(wide, k, np.asarray(sheet[0], bool)); GLYPHS[f'glyphs{name}.lua'] = letters.lua(where, k).encode()
+    for k, a in big.items():
+        a = np.asarray(a, bool); assert a.shape[1] % 8 == 0 and max(a.shape) <= {'sheet688': 1144, 'sheet758': 1024}.get(k, 768), (k, a.shape); out[k] = np.packbits(a, axis=1).tobytes(), a.shape[1] // 8, len(a), 0, 0
     pics, cuts, props = station.kept()
     for k, (i, m, x, y) in cuts.items(): out[k] = cutout(i, m, x - 240, y)
     for k, (l, a) in props.items():
@@ -89,10 +92,35 @@ def pictures():
     return out
 
 
+def split(cut):  # a line with five figures for every part, where its own line starts; then the parts, a line for each
+    L = [base64.b64encode(z) + b'\n' for z in cut]; at, head = len(L) * 5 + 1, b''
+    for z in L: head += b'%05d' % at; at += len(z)
+    assert at < 100000 and len(head) == len(L) * 5; return head + b'\n' + b''.join(L)
+
+
+def parts(name, raw):
+    """A wall -> its fronts at five distances, then the left and the right side of every place; a floor -> as it is seen along and across. Each compressed alone:
+    the view takes only the parts it sees (part and shape in src/view.lua). Anything else -> None."""
+    kind, _, _ = name.rpartition(':')
+    if kind == 'floor': sizes = [12480] * (len(raw) // 12480)
+    elif kind or name not in WALLS: return None
+    else:
+        tall = 1 if len(raw) < 50000 else 3; sizes = [blocks.WID[i] // 8 * (min(208, blocks.HALF[i] * tall) + blocks.HALF[i]) for i in range(1, 6)]
+        for f in range(5):
+            for k in range(1, 6):
+                q = blocks.side_shape(f, k, tall)
+                if q: sizes += [((q[0] // 8 - q[1] // 8) + 2) * (q[2] + q[3])] * 2
+    assert sum(sizes) == len(raw), (name, len(raw), sum(sizes)); out, p = [], 0
+    for n in sizes: out.append(zlib.compress(raw[p:p + n], 9)); p += n
+    return out
+
+
 def data(pics):
     files, body, n, lua = {}, b'', 1, '-- Made by tools/build.py: file, start, width in bytes, height, left byte, top, lines. One string and not a table: a table of so many small tables takes five times more memory.\nreturn [[\n'
     for name in sorted(pics):
-        raw, *m = pics[name]; s, k = text(raw, 4 if name in ('sheet', 'arms') else 1)
+        raw, *m = pics[name]; cut = parts(name, raw)
+        if cut: s, k = split(cut), 1
+        else: s, k = text(raw, 4 if name.startswith(('sheet', 'arms')) else 1)
         if len(body) + len(s) > 250000: files[f'p{n:02d}.txt'] = body; body = b''; n += 1
         lua += f'{name} p{n:02d}.txt {len(body)} {" ".join(str(int(v)) for v in m)} {k}\n'; body += s
     files[f'p{n:02d}.txt'] = body

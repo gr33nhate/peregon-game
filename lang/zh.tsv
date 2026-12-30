@@ -1,6 +1,6 @@
 # language: 中文
 # sample: 国0
-# title: 区间
+# title: 终点站
 # "English<TAB>translation". Keep {names} in braces; \n is a new line. How to add a language: tools/lang.py
 
 # ---- index
@@ -14,7 +14,7 @@ Arsenalnaya	军械库站
 Zarechnaya	对岸站
 The Avenue	大道站
 The Depot	车辆段
-Konechnaya	终点站
+Last Station	终点站
 c_title_en	c_title_zh
 You	你
 Foma	福马
@@ -53,7 +53,7 @@ In talks and notes	用于对话和字条
 Flashes	闪光
 Shots and blows on the screen	屏幕上的射击和打击效果
 Look around: all is open	参观模式：全部开放
-Peregon, version {v}. Everything is saved by itself. The game never goes online and book titles stay on the device.	《区间》{v}版。进度自动保存。游戏从不联网，书名只留在本机。
+Last Station, version {v}. Everything is saved by itself. The game never goes online and book titles stay on the device.	《终点站》{v}版。进度自动保存。游戏从不联网，书名只留在本机。
 Prev	上一页
 Next	下一页
 Who are you?	你是谁？
@@ -131,6 +131,7 @@ Comic: the start	漫画：开头
 Comic: the gates	漫画：大门
 End {n}	结局{n}
 Ammunition and kits never run out. Every station is open on the map of the line.	弹药和急救用品用不完。线路图上所有车站都已开放。
+Turn {a} ms · View {v} · Draw {d}	行动 {a} 毫秒 · 场景 {v} · 绘制 {d}
 Everything is full	全部补满了
 Done	好了
 The plan is known	平面图已知
@@ -673,7 +674,7 @@ And then we heard how many of us there were. Few.	这时我们才听出来，我
 Six weeks went by.\nNo way up. An old filter gives water, an old generator gives light, and in the evenings someone reads aloud on the service telephone. Used to. Yesterday the Voice broke off in the middle of a word.	六个星期过去了。\n上面去不了。旧滤水器给水，旧发电机给光，晚上有人在公务电话里朗读。那是以前。昨天，那声音在一个词的中间断了。
 The sky was still there. You had forgotten how big it is.	天空还在。你已经忘了它有多大。
 The trolley ran through the dark and the wheels counted the joints. At every station someone lit a lamp.	轨道车在黑暗中奔跑，车轮数着铁轨的接缝。每一站都有人点起一盏灯。
-At midnight all the telephones rang at once. Klinicheskaya. Kazarmennaya. Uzlovaya. Bibliotechnaya. Vera picked up and said: "Konechnaya is listening."	午夜，所有的电话同时响起。医院站。兵营站。枢纽站。图书馆站。维拉拿起听筒说：“终点站在听。”
+At midnight all the telephones rang at once. Klinicheskaya. Kazarmennaya. Uzlovaya. Bibliotechnaya. Vera picked up and said: "Last Station is listening."	午夜，所有的电话同时响起。医院站。兵营站。枢纽站。图书馆站。维拉拿起听筒说：“终点站在听。”
 The whole platform came out to meet Vera. Gleb Petrovich brought out the book he had been waiting for. She took out the bookmark and went on reading.	整个站台的人都出来迎接维拉。格列布·彼得罗维奇拿出那本他一直在等的书。她抽出书签，接着读下去。
 You came back alone and sat down by the telephone. The line was empty. You opened a book and began to read. Somewhere far away someone knocked on a pipe.	你独自回来，坐到电话旁。线路里空空的。你翻开一本书，开始读。很远的地方，有人敲了敲管子。
 The Line	线路
@@ -681,7 +682,7 @@ Quiet	寂静
 An armoury that fell silent. Scar's gang holds it now.	一座沉默下来的军械库。现在被刀疤的人占着。
 A garden station. One gardener, a hundred beds and something alive in the far greenhouse.	花园车站。一个园丁，一百个苗床，还有远处温室里某个活着的东西。
 Dead trains and one motor trolley. If you find a coil for it.	停死的列车和一辆机动轨道车。要是你能给它找到线圈。
-Since the first day the soldiers have been waiting for an order. There is no order, but there is discipline.	从第一天起，士兵们就在等命令。命令没有，纪律还在。
+The soldiers have waited for an order since day one. There is no order, but there is discipline.	从第一天起，士兵们就在等命令。命令没有，纪律还在。
 The medics let nobody in. Children are coughing behind the glass.	医生谁也不让进。玻璃后面有孩子在咳嗽。
 Someone read aloud here every evening.	每天晚上，有人在这里朗读。
 The surface. No air but the filters. The military gate is past the square.	地面。除了滤芯，没有空气。广场那边是军方的大门。
@@ -704,10 +705,10 @@ Met Scar	见到了刀疤
 The tunnel is blocked. Only the street is left	隧道塌了。只剩街上那条路
 The lift to the surface works	通往地面的电梯能用了
 A tape of the Voice	那声音的磁带
-The Voice is Vera S. of Konechnaya	那声音就是终点站的维拉·С
+The Voice is Vera S. of Last Station	那声音就是终点站的维拉·С
 A note for Tasya	给塔霞的字条
 The trolley runs	轨道车能走了
-On the way to Konechnaya	在去终点站的路上
+On the way to Last Station	在去终点站的路上
 They carried me home unconscious	我昏迷着被抬回了家
 I made it	我做到了
 {n} is with us now	{n}现在和我们在一起
@@ -716,7 +717,7 @@ We buried {n}	我们安葬了{n}
 Improved: {n}	改善了：{n}
 {n}: level {k}	{n}：{k}级
 The aim	目标
-Find out who was reading on the telephone and reach Konechnaya. The base must live: every trip is a day, and people eat and drink.\nYou need not kill everyone at a station. Find what you need and go on, or return home by the same gate.	弄清是谁在电话里朗读，并到达终点站。基地要活下去：每次外出就是一天，大家要吃要喝。\n不必杀光一座站里的所有人。找到需要的东西就往前走，或者从同一道门回家。
+Find out who was reading on the telephone and reach Last Station. The base must live: every trip is a day, and people eat and drink.\nYou need not kill everyone at a station. Find what you need and go on, or return home by the same gate.	弄清是谁在电话里朗读，并到达终点站。基地要活下去：每次外出就是一天，大家要吃要喝。\n不必杀光一座站里的所有人。找到需要的东西就往前走，或者从同一道门回家。
 A trip	外出
 One step, one shot, one action is a turn. Then the enemies move. Turning is free.\nThe line under the picture tells what the enemy is about to do: "takes aim" means leave the line of fire. A crate stops a shot.\n"Aim" is more accurate but takes one more turn. "Things" holds all you carry, weapons too.	走一步、开一枪、做一件事都是一个回合。然后敌人行动。转身不消耗回合。\n画面下面的一行字会告诉你敌人要做什么：“正在瞄准”就是说快离开射线。木箱能挡住一枪。\n“瞄准”更准，但多花一个回合。“背包”里有你带的一切，包括武器。
 Obstacles and streets	障碍和街道
@@ -744,7 +745,7 @@ The soldiers are still waiting for an order.	士兵们还在等命令。
 The children at Klinicheskaya need serum.	医院站的孩子们需要血清。
 {a} {b}	{a}{b}
 Fix the trolley and set the points.	修好轨道车，扳好道岔。
-The Voice is waiting at Konechnaya.	那声音在终点站等着。
+The Voice is waiting at Last Station.	那声音在终点站等着。
 The whole platform came out to meet Vera. She put the book Gleb Petrovich had been waiting for on his shelf. Then she took out the bookmark and went on reading.	整个站台的人都出来迎接维拉。她把格列布·彼得罗维奇一直在等的那本书放回他的书架。然后抽出书签，接着读下去。
 The note with a child's drawing is still in your pocket. One day Tasya will ask.	那张有孩子图画的字条还在你口袋里。总有一天塔霞会问起。
 Tasya read her mother's note by herself. Then she asked to be taught to read aloud so that it carries far.	塔霞自己读完了妈妈的字条。然后请人教她朗读，要让声音传得很远。
@@ -964,8 +965,8 @@ Wind one yourself (4 electronics)	自己绕一个（4个电子件）
 Four hundred turns and not one too many. The trolley comes alive.	四百圈，一圈也不多。轨道车活了过来。
 The winding smokes. Some electronics are lost.	绕组冒烟了。损失了一些电子件。
 The trolley is ready but the points lead to a dead end. One is in the tower, one in the pit.	轨道车准备好了，但道岔通向尽头线。一处在塔楼，一处在检修坑。
-The track is clear all the way to Konechnaya.	去终点站的路全通了。
-The track is clear all the way to Konechnaya. At Kazarmennaya they still wait for an order: with the soldiers the line would be whole.	去终点站的路全通了。兵营站还在等命令：有了士兵，线路才算完整。
+The track is clear all the way to Last Station.	去终点站的路全通了。
+The track is clear all the way to Last Station. At Kazarmennaya they still wait for an order: with the soldiers the line would be whole.	去终点站的路全通了。兵营站还在等命令：有了士兵，线路才算完整。
 Let us go	出发
 Not yet	还没到时候
 Points	道岔
@@ -974,7 +975,7 @@ Track 2	2号轨道
 Track 3	3号轨道
 Levers of three tracks. Chalk ticks on each.	三条轨道的操纵杆。每根上都有粉笔记号。
 Iron clangs far below. The first points are set.	远远的下方，铁器当啷作响。第一处道岔扳好了。
-Chalk on a board: "For Konechnaya: second, second again, then third. And do not pull the first, it is wired to the siren. Grandad."	黑板上的粉笔字：“去终点站：先二，再二，然后三。别扳一，它连着警报器。爷爷。”
+Chalk on a board: "For Last Station: second, second again, then third. And do not pull the first, it is wired to the siren. Grandad."	黑板上的粉笔字：“去终点站：先二，再二，然后三。别扳一，它连着警报器。爷爷。”
 The manual drive is heavy and loud. The second points are set. Something has woken up.	手动装置又沉又响。第二处道岔扳好了。有什么被吵醒了。
 "Go already. While I am kind."	“快走吧。趁我心情好。”
 Scar sits by the stove without a gun. "Ah, you. You could have shot me and did not. I remember that longer than grudges."	刀疤坐在炉子边，没拿枪。“哦，是你。你本来可以开枪打我，却没有。这种事我记得比仇还久。”
@@ -1181,7 +1182,7 @@ The grating of the Depot entrance. The lock is whole, a sign reads: "Key with th
 Warden's diary: "Day seven. Someone goes to the library and carries out books. Not a looter, puts them in order. Day eight. The sky is beautiful. A shame."	看守的日记：“第七天。有人去图书馆把书搬出来。不是抢东西的，他把书整理好。第八天。天空很美。可惜。”
 Desk	书桌
 Dust and library cards.	灰尘和借书卡。
-Gleb Petrovich's desk. Glasses in a case, the tea turned to stone. The last library card: "Vera S., Konechnaya". Every book the Voice has read is on it. So that is who.	格列布·彼得罗维奇的书桌。眼镜在盒子里，茶已经硬得像石头。最后一张借书卡：“维拉·С，终点站”。那声音读过的每一本书都在上面。原来是她。
+Gleb Petrovich's desk. Glasses in a case, the tea turned to stone. The last library card: "Vera S., Last Station". Every book the Voice has read is on it. So that is who.	格列布·彼得罗维奇的书桌。眼镜在盒子里，茶已经硬得像石头。最后一张借书卡：“维拉·С，终点站”。那声音读过的每一本书都在上面。原来是她。
 Room	房间
 The child's bed is made.	孩子的床铺好了。
 A child's bed, drawings of trams. A note on the table: "Tasya, I went to look for you. If you are back first, eat the soup. Mum." A wind-up tram beside it.	一张孩子的床，几张电车的画。桌上有字条：“塔霞，我去找你了。你要是先回来，就把汤喝了。妈妈。”旁边是一辆发条电车。

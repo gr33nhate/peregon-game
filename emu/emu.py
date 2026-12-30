@@ -53,8 +53,12 @@ class Py:
 BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]])
 
 
+MODELS = {'x4_pro': (480, 800), 'x4_neo': (552, 768), 'x45': (688, 1144), 'x6': (758, 1024)}  # the docs, "Adapting to each device"; X4 Classic is touch=False
+
+
 class Emu:
-    def __init__(self, state=None, size=(480, 800), wide=1., keys=None, pkg=ROOT / 'build/pkg', disk=None, books=None, seed=1, locale='ru', heap=2 << 20, touch=True):
+    def __init__(self, state=None, size=(480, 800), wide=1., keys=None, pkg=ROOT / 'build/pkg', disk=None, books=None, seed=1, locale='ru', heap=2 << 20, touch=True, model=None):
+        if model: size = MODELS[model]
         self.pkg, self.wide, self.size, self.saved = pkg, wide, size, None
         self.disk = {} if disk is None else disk; self.images, self.next, self.files = {}, 1, {}
         self.listed = {d['name'] for d in json.loads((pkg / 'manifest.json').read_text())['data_files']}
@@ -64,6 +68,7 @@ class Emu:
         self.H = self.lua.execute((ROOT / 'emu/host.lua').read_bytes(), table, *size)
         self.touch = touch; self.H[b'ctx'][b'input'][b'pointer'] = touch
         for k in keys or (() if touch else ('left', 'right', 'ok')): self.H[b'keys'][k.encode()] = True
+        if model == 'x6': self.H[b'keys'][b'up'] = self.H[b'keys'][b'down'] = None
         self.H[b'seed'] = seed; self.H[b'ctx'][b'i18n'][b'locale'] = locale.encode()
         self.load_cost = self.H[b'start'](self.table(json.loads(state)) if state else None, self.table(books) if books else books)
         self.costs, self.draw_costs, self.commands = [], [], 0
@@ -87,7 +92,9 @@ class Emu:
     def swipe(self, x, y, x2, y2, gesture):
         self.event(type='pointer', phase='down', x=x, y=y, down_x=x, down_y=y)
         return self.event(type='pointer', phase='up', x=x2, y=y2, down_x=x, down_y=y, gesture=gesture)
-    def key(self, k): self.event(type='key', key=k, phase='down'); return self.event(type='key', key=k, phase='up')
+    def key(self, k):
+        assert self.H[b'keys'][k.encode()], 'this reader has no key ' + k
+        self.event(type='key', key=k, phase='down'); return self.event(type='key', key=k, phase='up')
     def wait(self, ms=2000): d, n = self.H[b'wait'](ms); return d, n
     def ops(self):
         ops, n, c = self.H[b'draw'](); self.draw_costs.append(n); self.commands = max(self.commands, c)
@@ -120,7 +127,7 @@ class Emu:
         z = [q for q in self.zones() if q[0] == cmd and (arg is None or q[1] == (arg.encode() if isinstance(arg, str) else arg))]
         if not z: raise AssertionError(f'no button {cmd} {arg}: ' + ' '.join(sorted({q[0] for q in self.zones()})))
         if not self.touch: return self.by_keys(cmd, arg)
-        u = self.H[b'env'][b'require'](b'ui'); x, y = z[0][2]; self.tap(int(x * u[b'scale'] + u[b'ox']), int(y * u[b'scale'] + u[b'oy']))
+        u = self.H[b'env'][b'require'](b'ui'); x, y = z[0][2]; self.tap(int(x * u[b'scale'] + u[b'ox']), int(y * u[b'tall'] + u[b'oy']))
     def shot(self):
         im = Image.new('L', self.size, 255); d = ImageDraw.Draw(im); d.fontmode = '1'
         ink = lambda c: 0 if c >= 8 else 255

@@ -5,20 +5,20 @@ local function let(how) return function() G.set('kaz', how); G.set('done_kazarma
 return {
   name = { 'Казарменная', 'Kazarmennaya' }, truce = true, walls = { 'conc', 'brick', 'metal' }, ceil = 'ceil', start = 'A',
   goal = function() return G.is('pact_mil') and { 'Военные теперь союзники', 'The soldiers are your allies now' } or G.has('orders', 1) and { 'Приказ у тебя. Отдай его Корневу', 'You have the order. Give it to Kornev' } or G.is('kaz') and { 'Путь на Арсенальную открыт, на востоке', 'The way to Arsenalnaya is open, in the east' } or { 'Командир Корнев в штабе, на севере. Убедить его можно по-разному', 'Commander Kornev is in the headquarters, in the north. There is more than one way to convince him' } end,
-  rel = { [1] = 'helmet', [6] = 'gasmask', [3] = 'torch' },
+  rel = { { 1, 16, 11, 'helmet' }, { 3, 0, 3, 'torch' }, { 6, 15, 19, 'gasmask' } },
   rooms = { { 'Плац', 'Parade platform' }, { 'Штаб', 'Headquarters' }, { 'Казарма', 'Barracks' }, { 'Столовая', 'Mess hall' }, { 'Гауптвахта', 'Guardhouse' }, { 'Кабельный ход', 'Cable passage' }, { 'Узел связи', 'Signals room' }, { 'Тир', 'Shooting range' } },
   plan = [[
 ####k##k##k######n##############
 #,,,,,,,,,@#_________#,,,,,,,^,#
 #,q,,q,,q,,#__u__2*__#,,7,,u,N,#
 #,,3,,,,,,,+_____K___+,,,,,,,,,#
-#,q,,q,,q,,#_________y,,,b,,,,|#
+#,q,,q,,q,,#_________y,,,,b,,,|#
 ####+###########+########+######
-#?,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#
+#?,,,,,,,,|,,,,,,,,,,,,,,,,,,?,#
 #,,o,,,,,o,,,,>o>,,,,o,,,,,o,,,#
 A,,,1,,,,,,c,,,,,,,g,,,,,,,,,g,E
-#,,o,,,,,o,,,,,o,,,,,o,,,,,o,,,#
-#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#
+#,,o,,,,>o,,,,,o,,,,,o>,,,,o,,,#
+#,,,,h,,,,,,,,,,,,,,,,,,h,,,,,,#
 ##+#####%%%%L%%%%####+#####+####
 #,,,,,,#%,,,,,,,%#,,,,,,,#,,,,,#
 s,,4,u,#%,,,5,,,%#,,,B,8,#,,,,,k

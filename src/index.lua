@@ -1,16 +1,17 @@
--- "Peregon": screens and flow. The rules live in game, raid and base; the stations in st_*.
+-- "Last Station": screens and flow. The rules live in game, raid and base; the stations in st_*.
 local G, P, R, B, V, U, T, X = require('game'), require('place'), require('raid'), require('base'), require('view'), require('ui'), require('story'), require('lang')
-local VERSION = '0.16.0' -- the same as in manifest.json: tools/build.py checks it
+local VERSION = '0.18.0' -- the same as in manifest.json: tools/build.py checks it
 local L = G.L
 local ctx, S, screen, stack, fx, fx_timer
 local page, sel, comic, talk, deal, card, report = 1, nil, nil, nil, nil, nil, nil
 local note
 local go, show_view, talk_open, morning, profile
+local bagChanged
 local signs -- plates over the doors and the way to the aim, for the raid screen
 local box, label, text, button, head = U.box, U.label, U.text, U.button, U.head
 
 G.NAMES = { sklad = { 'Складская', 'Skladskaya' }, rechnaya = { 'Речная', 'Rechnaya' }, uzlovaya = { 'Узловая', 'Uzlovaya' }, klinika = { 'Клиническая', 'Klinicheskaya' }, botanika = { 'Ботаническая', 'Botanicheskaya' }, kazarma = { 'Казарменная', 'Kazarmennaya' },
-  arsenal = { 'Арсенальная', 'Arsenalnaya' }, zarechnaya = { 'Заречная', 'Zarechnaya' }, prospekt = { 'Проспект', 'The Avenue' }, depo = { 'Депо', 'The Depot' }, konechnaya = { 'Конечная', 'Konechnaya' } }
+  arsenal = { 'Арсенальная', 'Arsenalnaya' }, zarechnaya = { 'Заречная', 'Zarechnaya' }, prospekt = { 'Проспект', 'The Avenue' }, depo = { 'Депо', 'The Depot' }, konechnaya = { 'Конечная', 'Last Station' } }
 
 local saveIds={}
 for id in pairs(G.NAMES) do saveIds[id]=true end
@@ -85,16 +86,28 @@ end
 function show_view()
   local look=R.view()
   if fx and V.has('hand_strike_'..fx) then look.hand='hand_strike_'..fx end
+  look.transient=fx
+  local t=S.dev and ctx.clock:millis()
   V.show(look)
+  if t then V.stats.render=(ctx.clock:millis()-t)&0x7FFFFFFF end
+  V.striking=fx~=nil
   local q=require('signs')
-  signs={list=q.plates(R.p.x,R.p.y,R.p.d),way=q.way(R.p.x,R.p.y,R.p.d)}
+  local list,way=q.plates(R.p.x,R.p.y,R.p.d)
+  signs={list=list,way=way}
 end
 function go(s, p) screen = s; page = p or 1; sel = nil; if s == 'raid' then show_view() elseif s == 'title' then V.picture(L { 'c_title', 'c_title_en' }) elseif s == 'base' then B.picture() elseif s == 'mod' then B.near(card) elseif s == 'dead' then V.picture('c_dead') end end
 local function push(s, p)
   sel = nil
+  if s=='bag' then bagChanged=false end
   if s=='hero' then V.picture(hero_face()) elseif s=='line' then V.picture('districts'); V.post('post_'..T.focus()) elseif s=='map' then V.picture('grid') end
   stack[#stack + 1] = { screen, page }; screen = s; page = p or 1; sel = nil end
-local function pop() local t = table.remove(stack); if t then go(t[1], t[2]) else go(S and S.scene == 'base' and 'base' or 'title') end end
+local function pop()
+  local t = table.remove(stack)
+  if not t then return go(S and S.scene == 'base' and 'base' or 'title') end
+  -- The local map uses the small layer. It never changes the raid or its image.
+  if (screen=='map' or screen=='bag' and not bagChanged) and t[1]=='raid' and not V.striking then screen,page,sel='raid',t[2],nil
+  else go(t[1],t[2]) end
+end
 local function strip(list, after) comic = { list = list, at = 1, after = after }; screen = 'comic'; V.picture(list[1][1]) end
 
 local WHO = { hero = { 'Ты', 'You' }, foma = { 'Фома', 'Foma' }, kornev = { 'Корнев', 'Kornev' }, ilina = { 'Ильина', 'Ilina' }, shram = { 'Шрам', 'Scar' }, guard = { 'Постовой', 'Sentry' }, raider = { 'Мародёр', 'Raider' }, folk = { 'Прохожий', 'Passer-by' }, folk2 = { 'Женщина', 'Woman' } }
@@ -159,14 +172,14 @@ function morning(rest) -- a day goes by: the report, then perhaps an event
   screen = 'report'; save()
 end
 function T.home(how) -- back from a trip
-  if S.raid then R.leave() end
+  if S.raid then R.leave(); V.drop() end
   unload(); if how ~= 'fallen' then G.count('returns') end
   morning(false)
   if how == 'fallen' then table.insert(report.lines, 1, L { 'Тебя нашли в тоннеле и принесли домой. Часть вещей пропала.', 'They found you in the tunnel and carried you home. Some things are lost.' }) end
 end
 function T.leave(e) -- through a gate
   if e.exit == 'gates' then -- the end of the first evening
-    S.raid = nil; S.st = {}; R.bind()
+    S.raid = nil; S.st = {}; R.bind(); V.drop()
     B.start()
     if not S.fl.tasya then S.base.folk.tasya.op = -5 end
     if S.fl.cart then S.base.mood = S.base.mood + 5; S.base.folk.gleb.op = 45 end
@@ -178,11 +191,11 @@ function T.leave(e) -- through a gate
       S.scene = 'base'; stack = {}; save()
       talk_open({ who = 'gleb', t = { '«Фильтр садится, и Голос молчит. Наверное, это не связано. А если связано?» Глеб Петрович разворачивает карту линии. «Начни со Складской. Там еда и детали, и дорога дальше».', '"The filter is failing and the Voice is silent. Perhaps the two are not connected. And if they are?" Gleb Petrovich unfolds the map of the line. "Start with Skladskaya. There is food, there are parts, and the way on."' }, o = { { t = { 'Собираюсь', 'I will get ready' } } } }, function() go('base') end)
     end)
-  elseif e.exit == 'base' then R.leave(); S.scene = 'base'; stack = {}; save(); go('base')
+  elseif e.exit == 'base' then R.leave(); V.drop(); S.scene = 'base'; stack = {}; save(); go('base')
   elseif e.exit == 'home' then T.home()
   else
     if (e.stairs or e.exit=='prospekt') and S.hero.air<=0 then G.use('filter') end
-    R.leave(); local first = R.go(e.exit, e.at); save()
+    R.leave(); V.drop(); local first = R.go(e.exit, e.at); save()
     if e.ride then return strip(T.RIDE, function() go('raid') end) end
     if e.exit == 'prospekt' and first then return strip(T.CITY, function() go('raid') end) end
     go('raid')
@@ -190,12 +203,12 @@ function T.leave(e) -- through a gate
 end
 function T.fall() -- the hero is down
   local d = S.raid and S.raid.id
-  R.leave()
+  R.leave(); V.drop()
   if B.fallen() then S.fl.fell = d; T.home('fallen') else S.scene = 'dead'; V.picture('c_dead'); screen = 'dead'; save() end
 end
 function T.finish()
   local k = S.ending
-  if S.raid then R.leave() end
+  if S.raid then R.leave(); V.drop() end
   S.scene = 'end'; save()
   local list = { T.last(k) }
   strip(list, function() V.picture(L { 'c_title', 'c_title_en' }); screen = 'epilogue'; page = 1 end)
@@ -277,7 +290,7 @@ function D.settings()
   switch(372, L { 'Вспышки', 'Flashes' }, L { 'Выстрелы и удары на экране', 'Shots and blows on the screen' }, opt('fx'), 'fx')
   button(8, 454, 464, 66, L { 'Как играть', 'How to play' }, 'help')
   button(8, 520, 464, 66, S and S.dev and L { 'Закончить осмотр', 'Leave this mode' } or L { 'Режим осмотра: всё открыто', 'Look around: all is open' }, S and S.dev and 'devoff' or 'dev')
-  text(20, 606, 440, 170, note or L({ 'Перегон, версия {v}. Всё сохраняется само. Игра не выходит в сеть, а названия книг остаются на устройстве.', 'Peregon, version {v}. Everything is saved by itself. The game never goes online and book titles stay on the device.' }, { v = VERSION }), 20, 'center')
+  text(20, 606, 440, 170, note or L({ 'Конечная, версия {v}. Всё сохраняется само. Игра не выходит в сеть, а названия книг остаются на устройстве.', 'Last Station, version {v}. Everything is saved by itself. The game never goes online and book titles stay on the device.' }, { v = VERSION }), 20, 'center')
 end
 function C.settings(k, a)
   if k == 'langs' then push(k) elseif k == 'theme' then opt('light', a == true); U.light = a == true elseif k == 'help' then push('help') elseif k == 'dev' then note = nil; look_around(true) elseif k == 'devoff' then look_around(false)
@@ -532,7 +545,7 @@ local function play(what)
     stop_fx(); talk = nil
     return talk_open(ev.talk, function() news(); after_raid_talk() end)
   end
-  if R.p then show_view() end
+  if R.p and not ev.bump then show_view() end
   if ev.turn then S.tick = (S.tick or 0) + 1; if S.tick % 8 == 0 then save() end end
   if perks_due() then screen = 'perk' end
 end
@@ -566,16 +579,24 @@ function D.map()
     if seen[i] and shown(x,y) then return x0+x*k+k//2,y0+y*k+k//2 end
   end
   -- nil: not known or a wall; door; train; 1: the room where one stands; 2: the others; 3: water
-  local function kind(x,y)
-    if not shown(x,y) then return end
-    local i=P.i(x,y)
-    if not seen[i] then return end
-    if P.wall(i) then
-      if m.cell[i]==2 or m.cell[i]==3 then return 'door' end
-      return m.face[i]:sub(1,5)=='train' and 'train' or nil
+  -- Classify each tile once. A one-cell border keeps both outline scans local.
+  local pitch=w+2
+  local cells,walk={},{}
+  for y=y1,y1+h-1 do
+    local i,j=y*m.w+x1+1,(y-y1+1)*pitch+1
+    for x=x1,x1+w-1 do
+      if seen[i] then
+        local a
+        if not P.wall(i) then a=m.floor[i]=='water' and 3 or m.room[i]==room and 1 or 2
+        elseif m.cell[i]==2 or m.cell[i]==3 then a='door'
+        elseif m.face[i]:sub(1,5)=='train' then a='train' end
+        cells[j]=a
+        if a and a~='train' then walk[j]=true end
+      end
+      i,j=i+1,j+1
     end
-    return m.floor[i]=='water' and 3 or m.room[i]==room and 1 or 2
   end
+  local function kind(x,y) return cells[(y-y1+1)*pitch+x-x1+1] end
   for y=y1,y1+h-1 do -- the floors
     local x=x1
     while x<x1+w do
@@ -591,18 +612,19 @@ function D.map()
       x=x+n
     end
   end
-  local function floor(x,y) local a=kind(x,y); return a and a~='train' end
   for y=y1,y1+h do -- the walls: one line for every straight piece
     local from
     for x=x1,x1+w do
-      local e=x<x1+w and floor(x,y-1)~=floor(x,y)
+      local j=(y-y1+1)*pitch+x-x1+1
+      local e=x<x1+w and walk[j-pitch]~=walk[j]
       if e and not from then from=x elseif not e and from then box(x0+from*k-1,y0+y*k-1,(x-from)*k+3,3); from=nil end
     end
   end
   for x=x1,x1+w do
     local from
     for y=y1,y1+h do
-      local e=y<y1+h and floor(x-1,y)~=floor(x,y)
+      local j=(y-y1+1)*pitch+x-x1+1
+      local e=y<y1+h and walk[j-1]~=walk[j]
       if e and not from then from=y elseif not e and from then box(x0+x*k-1,y0+from*k-1,3,(y-from)*k+3); from=nil end
     end
   end
@@ -780,6 +802,7 @@ end
 function C.bag(k, i)
   local h = S.hero
   local s = sel and sel > 0 and h.bag[sel]
+  if k=='use' or k=='hold' or k=='drop' or k=='clean' then bagChanged=true end
   local function used(a, b) -- something done with a thing takes a turn
     note = L(a or b or { 'Не сейчас', 'Not now' })
     if a and S.raid then local ev = R.play('wait'); if ev.dead then return T.fall() end; if ev.loss then note = note .. '. ' .. L({ 'Тебя ранили: {n}', 'You are hurt: {n}' }, { n = ev.loss }) end end
@@ -821,6 +844,12 @@ function D.dev()
   button(8, 446, 464, 84, L { 'Открыть карту станции', 'Show the whole plan' }, 'plan', not S.raid and 'off' or nil, nil, 23)
   button(8, 534, 232, 84, L { 'Комикс: начало', 'Comic: the start' }, 'comic', nil, 1, 20); button(240, 534, 232, 84, L { 'Комикс: ворота', 'Comic: the gates' }, 'comic', nil, 2, 20)
   for i, k in ipairs { 'line', 'home', 'quiet' } do button(8 + (i - 1) * 155, 622, 154, 84, L { 'Конец {n}', 'End {n}', p = { n = i } }, 'end', nil, k, 20) end
+  local m = V.stats
+  if m.step and not note then
+    label(10,731,460,L({'Ход {a} мс · Вид {v} · Отрисовка {d}', 'Turn {a} ms · View {v} · Draw {d}'},{a=m.step,v=m.render or 0,d=m.draw or 0}),20,'center')
+    label(10,767,460,('SD %d ms / %d   GC %d   %d KB %s'):format(m.card,m.reads,m.gc,m.heap,V.room()),20,'center')
+    return
+  end
   text(16, 716, 448, 76, note or L { 'Патроны и аптечки не кончаются. Все станции открыты на карте линии.', 'Ammunition and kits never run out. Every station is open on the map of the line.' }, 20, 'center', 'middle')
 end
 function C.dev(k, a)
@@ -1288,7 +1317,7 @@ end
 function on_load(c)
   ctx = c
   if c.budget then c.budget:extend() end
-  U.open(c); V.open(c); U.sheet = V.icons
+  U.open(c); V.open(c); U.sheet = function() return V.icons('sheet' .. U.own) end
   local st = c.state
   if type(st.opts) ~= 'table' then st.opts = { books = true, big = false, fx = true } end
   U.light = st.opts.light == true
@@ -1301,13 +1330,15 @@ function on_load(c)
   stack = {}
   if c.input.keys.ok and not c.input.pointer and T.HELP[1] ~= T.KEYS then table.insert(T.HELP, 1, T.KEYS) end
   load_books()
-  V.icons(); V.icons('arms') -- a layer cannot be filled while a frame is drawn
+  U.sheet(); V.icons('arms') -- a layer cannot be filled while a frame is drawn
   go('title')
 end
 local where, frame -- a reader with arrows and OK: the screen the frame stands on; whether it is shown on a trip, where the arrows walk
 function on_draw(c, canvas) if c.budget then c.budget:extend() end; V.tidy(); U.begin(canvas)
   if where ~= screen then where, U.focus = screen, nil; if screen ~= 'raid' then frame = false end end
+  local t=screen=='raid' and S.dev and c.clock:millis()
   D[screen]()
+  if t then V.stats.draw=(c.clock:millis()-t)&0x7FFFFFFF end
   if c.input.keys.ok and (screen ~= 'raid' or frame) and (not c.input.pointer or U.focus) then U.frame() end
 end
 local HOME = { title = true, raid = true, base = true, dead = true, epilogue = true, comic = true, talk = true, perk = true, report = true }
@@ -1316,11 +1347,11 @@ function on_input(c, ev)
   local k, a
   if ev.type == 'pointer' then
     local function at(x,y)
-      x,y=(x-U.ox)/U.scale,(y-U.oy)/U.scale
+      x,y=(x-U.ox)/U.scale,(y-U.oy)/U.tall
       for i = #U.hot, 1, -1 do local b = U.hot[i]; if x >= b[1] and x < b[1] + b[3] and y >= b[2] and y < b[2] + b[4] and (not b[7] or math.abs(x - b[1] - b[3] / 2) * 2 / b[3] + math.abs(y - b[2] - b[4] / 2) * 2 / b[4] <= 1) then return b end end end
     local p, q = at(ev.down_x or ev.x, ev.down_y or ev.y), at(ev.x, ev.y)
     local swipe=({swipe_left='left',swipe_right='right',swipe_up='up',swipe_down='down'})[ev.gesture]
-    local y=((ev.down_y or ev.y)-U.oy)/U.scale
+    local y=((ev.down_y or ev.y)-U.oy)/U.tall
     if screen=='raid' and swipe and y<416 then k=swipe
     elseif not swipe and p and p==q then k,a=q[5],q[6] end
   elseif ev.type == 'key' then
@@ -1338,10 +1369,23 @@ function on_input(c, ev)
   end
   if not k then return true end
   if c.budget then c.budget:extend() end
+  local t=screen=='raid' and MOVES[k] and S.dev and c.clock:millis()
+  local m=V.stats
+  local card,reads,collections=m.ms,m.read,m.collections
+  if t then m.render=0 end
   V.tidy(); local restore=fx and screen=='raid'; stop_fx()
+  if k=='left' or k=='right' or k=='up' or k=='down' then
+    if screen=='raid' then c:defer_full_refresh(1200) end
+  end
   if k == 'back' then if not HOME[screen] then note = nil; if screen == 'trade' then local f = deal and deal.after; deal = nil; if f then f() else pop() end else pop() end end
-  else C[screen](k, a) end
-  if restore and not fx and screen=='raid' and not MOVES[k] then show_view() end
+  else
+    C[screen](k, a)
+    if t then
+      m.step,m.card,m.heap=(c.clock:millis()-t)&0x7FFFFFFF,m.ms-card,c.gc:count()//1024
+      m.reads,m.gc=m.read-reads,m.collections-collections
+    end
+  end
+  if restore and not fx and screen=='raid' and (not MOVES[k] or V.striking) then show_view() end
   c:invalidate()
   return true
 end

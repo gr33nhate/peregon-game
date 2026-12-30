@@ -70,7 +70,7 @@ def packed(path):  # data/t_<code>.txt
 def languages():  # -> langs.lua, {file: bytes}, {code: the name of the game}
     rows, files, names = ["{ 'ru', 'Русский', 'Жя0' }", "{ 'en', 'English', 'Жя0' }"], {}, {}
     for f in sorted((ROOT / 'lang').glob('*.tsv')):
-        head = read(f)[0]; n = f't_{f.stem}.txt'; files[n] = packed(f); names[f.stem] = head.get('title', 'Peregon')
+        head = read(f)[0]; n = f't_{f.stem}.txt'; files[n] = packed(f); names[f.stem] = head.get('title', 'Last Station')
         rows.append(f"{{ '{f.stem}', '{head['language']}', '{head['sample']}', '{n}' }}")
     return '-- Made by tools/build.py from lang/*.tsv: code, name, letters a font must have, file.\nreturn { ' + ', '.join(rows) + ' }\n', files, names
 
@@ -78,7 +78,7 @@ def languages():  # -> langs.lua, {file: bytes}, {code: the name of the game}
 if __name__ == '__main__':
     if len(sys.argv) > 2:
         p = ROOT / 'lang' / f'{sys.argv[1]}.tsv'; head, words = read(p) if p.exists() else ({}, {})
-        head.update(language=sys.argv[2], **({'sample': sys.argv[3]} if len(sys.argv) > 3 else {})); head.setdefault('sample', sys.argv[2]); head.setdefault('title', 'Peregon')
+        head.update(language=sys.argv[2], **({'sample': sys.argv[3]} if len(sys.argv) > 3 else {})); head.setdefault('sample', sys.argv[2]); head.setdefault('title', 'Last Station')
         write(p, head, words); print(p.relative_to(ROOT), 'is written')
     for f in sorted((ROOT / 'lang').glob('*.tsv')):
         n, m, bad = check(f); print(f'{f.name}: {n} of {m} texts are translated', *bad, sep='\n  ')

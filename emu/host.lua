@@ -134,7 +134,7 @@ function ctx.fonts:size(px, sample)
 end
 ctx.layers = {}
 function ctx.layers:create(w, h)
-  local most = math.max(WIDTH, HEIGHT, 800) -- section 11; both readers are 480 x 800, the smaller screens of the tests are not real
+  local most = math.max(WIDTH, HEIGHT) -- section 11: 800 on X4 Pro and Classic, but 768 on X4 Neo
   if int(w, 'layer w') < 1 or w > most or int(h, 'layer h') < 1 or h > most then bad('a layer of ' .. w .. ' x ' .. h); return nil, 'invalid_argument' end
   if w > WIDTH and WIDTH >= 480 then bad('a layer wider than the screen: the preview of Studio spoils what is to the right of it') end
   H.layers = H.layers + 1

@@ -11,21 +11,21 @@ HHHHHH%%x%%%HHHHH%s%%s%%HHHHHHHH
 HHHHHHx,2,,%HHHHH%|,3,,%HHHHHHHH
 HHHHHH%,,c,%HHHHH%,,,c,%HH;<;;;H
 HHHHHH%%+%%%HHHHH%%%+%%%HH;t;}<H
-H-----------------------------;H
+H---------------?-------------;H
 H---/-?----{<----(-----d--}--6;S
 A---------------------------;;hH
 H1-------------d--------------;H
 H---a---{<-----------)----t<?-;H
-H------------------------------H
+H----------------->>-----------H
 HHHHH---HHHHHHHHHHH---HHHHHHHHHH
 %y%yy---%@__V%HHHHH---HHHHHHHHHH
-%_5__---+_4_G%HHHHH---------d--H
+%_5__%--+_4_G%HHHHH---------d--H
 y_Bu_+--%_q*_%HHHHHHHHH--------H
 %____%--%%%%%%HHHHHHHHH---(----H
 %yy%y%------8---m-------F--F---H
-HHHHHH------------------F-%%%%%%
+HHHHHH------------------F%%%%%%%
 HHHHHHHHHHHHHHHH-----/---+,7,,k%
-HHHHHHHHHHHHHHHHH--------%,N,,C%
+HHHHHHHHHHHHHHHHH-------?%,N,,C%
 HHHHHHHHHHHHHHHHHHH---HHH%%%%%%%
 HHHHHHHHHHHHHHHHHHHHDHHHHHHHHHHH
 HHHHHHHHHHHHHHHHHHHHEHHHHHHHHHHH
@@ -47,7 +47,7 @@ HHHHHHHHHHHHHHHHHHHHEHHHHHHHHHHH
     B = { prop = 'table', label = { 'Стол', 'Desk' }, act = function(i)
       if P.st.used[P.K[i]] then return say { 'Пыль и формуляры.', 'Dust and library cards.' } end
       P.st.used[P.K[i]] = true; G.give('book', 3); G.count('books', 3); G.xp('talk', 4); G.set('cards'); G.diary('library')
-      return say({ 'Стол Глеба Петровича. Очки в футляре, чай превратился в камень. Последний формуляр: «Вера С., Конечная». В нём все книги, что читал Голос. Так вот кто.', 'Gleb Petrovich\'s desk. Glasses in a case, the tea turned to stone. The last library card: "Vera S., Konechnaya". Every book the Voice has read is on it. So that is who.' }, 'c_library')
+      return say({ 'Стол Глеба Петровича. Очки в футляре, чай превратился в камень. Последний формуляр: «Вера С., Конечная». В нём все книги, что читал Голос. Так вот кто.', 'Gleb Petrovich\'s desk. Glasses in a case, the tea turned to stone. The last library card: "Vera S., Last Station". Every book the Voice has read is on it. So that is who.' }, 'c_library')
     end },
     q = { prop = 'bed', label = { 'Комната', 'Room' }, act = function(i)
       if P.st.used[P.K[i]] then return say { 'Детская кровать застелена.', 'The child\'s bed is made.' } end

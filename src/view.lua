@@ -3,13 +3,17 @@
 -- The list of the pictures is too long for the code and for the memory. It lies in the data, cut into short lines by the sum of the
 -- letters of a name, and pics.lua only knows where every line starts. (A test without a package gives the whole list as one string.)
 local ctx
+local V = { stats = { read = 0, ms = 0, collections = 0, hits = 0 } }
 local dir, known = require('pics'), 0
 local list, open_line, last = type(dir) == 'string' and '\n' .. dir, nil, nil
 local function V_line(at) -- the number of a file and the byte where a line starts
+  local t=ctx.clock:millis()
   local r = assert(ctx.package:open_text(('q%02d.txt'):format(at >> 20), { max_line_bytes = 65536 }))
   assert(r:seek(at & 0xFFFFF))
   local s = assert(r:read_line())
   r:close()
+  V.stats.read=V.stats.read+1
+  V.stats.ms=V.stats.ms+((ctx.clock:millis()-t)&0x7FFFFFFF)
   return s
 end
 local function find(name)
@@ -35,72 +39,136 @@ local index = setmetatable({}, { __index = function(t, name) -- a line of the li
   known = known + 1; rawset(t, name, m)
   return m
 end })
-local V = { stats = { read = 0, ms = 0 } }
 local MID, ROW = 208, 60
 local WID, HALF = { 336, 144, 96, 64, 48, 32 }, { [0] = 208, 145, 62, 41, 28, 20, 14 }
-local NEAR = { 25, 14, 10, 7, 5 } -- how far a step aside moves a thing, in bytes, at every distance
+local NEAR = { 34, 16, 10, 7, 5 } -- how far a step aside moves a thing, in bytes, at every distance
 local R = .431
 local sub, byte, char, unpack, pack, concat, floor, min, max = string.sub, string.byte, string.char, string.unpack, string.pack, table.concat, math.floor, math.min, math.max
-local layer, small, cache, order, held, fresh, least, slack
+local layer, small, fresh, least, slack
+local frames,capacity,next_frame={},0,0
 local unpack_rows = table.unpack
-local LIMIT -- bytes of pictures kept: the whole heap is promised to be only 2 MB, and the code takes up to a third of it
+-- Two shelves. 'ready': pictures and parts of walls as they are drawn. 'tight': what was read from the card, still compressed, three times smaller.
+-- A view of a street needs 300 KB of whole walls: with one shelf they pushed each other out and every step read 100 KB from the card (0.14 - 0.16).
+local ready, tight, now = {}, {}, 0
+local function empty(shelf, limit) shelf.at, shelf.used, shelf.held, shelf.limit = {}, {}, 0, limit or shelf.limit end
+local function keep(shelf, name, s) -- what was not asked for the longest goes first
+  local at, used = shelf.at, shelf.used
+  while shelf.held + #s > shelf.limit do
+    local old, when
+    for k, t in pairs(used) do if not when or t < when then old, when = k, t end end
+    if not old then break end
+    shelf.held = shelf.held - #at[old]; at[old], used[old] = nil, nil
+  end
+  now = now + 1; at[name], used[name], shelf.held = s, now, shelf.held + #s
+  return s
+end
+local function kept(shelf, name) local s = shelf.at[name]; if s then now = now + 1; shelf.used[name] = now end; return s end
 
 function V.open(c)
-  ctx, layer, small, cache, order, held, fresh, least = c, nil, nil, {}, {}, 0, 0, 0
-  -- is there much more than the promised 2 MB? Then rubbish may wait longer, and steps are quicker
-  slack = pcall(function() local t = {}; for i = 1, 30 do t[i] = ('\0'):rep(50000) end end) and 600000 or 160000
-  LIMIT = slack > 160000 and 270000 or 90000
+  ctx, layer, small, fresh, least = c, nil, nil, 0, 0
+  -- Measure spare space once with the original bounded allocation probe.
+  -- A tight heap keeps no snapshots. Larger heaps reuse the strips we
+  -- already pass to set_bits. Leave space for story modules and saves.
+  local spare=0
+  pcall(function()
+    local t={}
+    for i=1,36 do t[i]=('\0'):rep(50000); spare=i end
+  end)
+  if spare>=36 then
+    slack,capacity=670000,10
+    empty(ready,210000); empty(tight,235000)
+  elseif spare>=22 then
+    slack,capacity=205000,4
+    empty(ready,90000); empty(tight,52000)
+  else
+    slack,capacity=135000,0
+    empty(ready,60000); empty(tight,38000)
+  end
+  frames,next_frame={},0
   ctx.gc:collect()
 end
-function V.load(name)
-  local s = cache[name]
+local function fetch(name, n) -- the compressed picture, or part n of it: from the memory or from the card
+  local key = n and n .. name or name
+  local s = kept(tight, key)
   if s then return s end
   V.tidy()
   local at = index[name]
   if not at then error('no picture ' .. tostring(name)) end
   local t = ctx.clock:millis()
   local r = assert(ctx.package:open_text(at[1], { max_line_bytes = 65536 }))
-  assert(r:seek(at[2]))
-  s = ''
-  for _ = 1, at[7] or 1 do local z = assert(r:read_line()); fresh = fresh + #z * 2; s = s .. assert(ctx.zlib:decompress(assert(ctx.base64:decode(z)))) end
+  local from = at[2]
+  if n then -- five figures for every part: where its line starts
+    local head = kept(tight, name)
+    if not head then assert(r:seek(from)); head = keep(tight, name, assert(r:read_line())); V.stats.read=V.stats.read+1 end
+    from = from + tonumber(sub(head, n * 5 - 4, n * 5))
+  end
+  assert(r:seek(from))
+  s = assert(ctx.base64:decode(assert(r:read_line())))
   r:close()
-  fresh = fresh + #s
-  while #order > 0 and held + #s > LIMIT do local k = table.remove(order, 1); held = held - #cache[k]; cache[k] = nil end
-  cache[name], order[#order + 1], held = s, name, held + #s
+  fresh = fresh + #s * 7 // 3
   V.stats.read, V.stats.ms = V.stats.read + 1, V.stats.ms + ((ctx.clock:millis() - t) & 0x7FFFFFFF)
-  return s
+  return keep(tight, key, s)
 end
-function V.drop() cache, order, held = {}, {}, 0; ctx.gc:collect(); fresh, least = 0, ctx.gc:count() end
+function V.load(name)
+  local s = kept(ready, name)
+  if s then return s end
+  s = assert(ctx.zlib:decompress(fetch(name)))
+  fresh = fresh + #s
+  return keep(ready, name, s)
+end
+-- a part of a wall or of a floor: each is compressed alone and is read alone
+local function part(name, n, from, size)
+  from, size = from or (n - 1) * 12480, size or 12480
+  if list then return sub(V.load(name), from + 1, from + size) end -- a test without a package
+  local key = n .. name
+  local s = kept(ready, key)
+  if s then return s end
+  s = assert(ctx.zlib:decompress(fetch(name, n)))
+  assert(#s == size)
+  fresh = fresh + #s
+  return keep(ready, key, s)
+end
+function V.room() return capacity>0 and '+' or '-' end -- snapshots available?
+function V.drop() frames,next_frame={},0;empty(ready); empty(tight); ctx.gc:collect(); fresh, least = 0, ctx.gc:count() end
 function V.tidy() -- called before heavy work: free memory must never run out in the middle of a picture
   -- long strings made by the host or by table.concat are not in the count of Lua 5.5 and do not hurry its collector, so what is read is counted here
-  if fresh > 150000 or ctx.gc:count() > least + slack then ctx.gc:collect(); fresh, least = 0, ctx.gc:count() end
+  -- In the first stations the story modules take less room. Keep the
+  -- extra allowance only while the last collection confirmed it is free.
+  local room=capacity==4 and min(390000,max(slack,1730000-least)) or slack
+  if fresh > min(300000,room) or ctx.gc:count() > least + room then
+    ctx.gc:collect()
+    V.stats.collections=V.stats.collections+1
+    fresh,least=0,ctx.gc:count()
+  end
 end
 -- rows -> a layer, 16 at a time. Joined with '..' and not with table.concat: see V.tidy
-local function put(to, t, n)
+local function put(to, t, n, snapshot)
   for y = 0, n - 1, 16 do
     local a, b, c, d, e, f, g, h = unpack_rows(t, y + 1, y + 8)
     local i, j, k, l, m, o, p, q = unpack_rows(t, y + 9, y + 16)
-    assert(to:set_bits(a .. b .. c .. d .. e .. f .. g .. h .. i .. j .. k .. l .. m .. o .. p .. q, y))
+    local strip=a .. b .. c .. d .. e .. f .. g .. h .. i .. j .. k .. l .. m .. o .. p .. q
+    if snapshot then snapshot[y//16+1]=strip end
+    assert(to:set_bits(strip,y))
   end
 end
 function V.has(name) return index[name] ~= nil end
-function V.cached(name) return cache[name] ~= nil end
 
 -- where every piece starts in the string of a face, for walls one and three cells high
 local function shape(tall)
-  local p, front, sides = 0, {}, {}
+  local p, n, front, sides = 0, 5, {}, {}
   for i = 1, 5 do
     local up = min(208, HALF[i] * tall)
-    front[i] = { p, WID[i] // 8, up, HALF[i] }
-    p = p + WID[i] // 8 * (up + HALF[i])
+    local size = WID[i] // 8 * (up + HALF[i])
+    front[i] = { p, WID[i] // 8, up, HALF[i], size }
+    p = p + size
   end
   for f = 0, 4 do for k = 1, 5 do
     local a = f == 0 and 240 or min(240, floor((k - .5) * WID[f])); local b = floor((k - .5) * WID[f + 1])
     if b < 240 then
       local up, dn, w = min(208, math.ceil(a / (k - .5) * R * tall)), min(208, math.ceil(a / (k - .5) * R)), (a - b) // 8
       local size = (w + 2) * (up + dn)
-      sides[f * 8 + k] = { p, w, up, dn, a // 8, size }
-      p = p + size * 2
+      sides[f * 8 + k] = { p, w, up, dn, a // 8, size, n + 1 } -- the last: the number of the part, the next one is the right side
+      p = p + size * 2; n = n + 2
     end
   end end
   return { front = front, sides = sides, size = p }
@@ -142,9 +210,9 @@ local function put_front(name, i, s)
     else
       local b, dir, most, least = free(a, stop)
       for c = a, b - 1 do cf[c] = i - .5; cs[c] = s end
-      d = d or V.load(name)
+      d = d or part(name, i, q[1], q[5])
       local up = most < q[3] and most or q[3]
-      local p, y = q[1] + 1 + (q[3] - up) * w, MID - up + 1
+      local p, y = 1 + (q[3] - up) * w, MID - up + 1
       if up > least then -- the edge of a roof runs across: fewer columns in the upper rows
         local lo, hi = a, b
         if dir > 0 then lo = b - 1 else hi = a + 1 end
@@ -179,9 +247,9 @@ local function put_side(name, f, s)
       local stop, dir, most, least = free(a, left + w)
       local from = a
       for c = a, stop - 1 do cf[c] = f; cs[c] = k end
-      d = d or V.load(name)
+      d = d or part(name, right and q[7] + 1 or q[7], right and q[1] + q[6] or q[1], q[6])
       local up = most < q[3] and most or q[3]
-      local p, b = q[1] + (right and q[6] or 0) + 1 + (q[3] - up) * step, stop
+      local p, b = 1 + (q[3] - up) * step, stop
       local slope = up > least
       if slope then if dir > 0 then a = b - 1 else b = a + 1 end end
       local x0, x1 = a - left, b - left
@@ -232,8 +300,8 @@ local function over_front(name, i, s)
       while b < stop and not cf[b] and lim[b] == top do lim[b] = min(top or 208, h); b = b + 1 end
       local up = top and top < q[3] and top or q[3]
       if up > h then
-        d = d or V.load(name)
-        local p = q[1] + 1 + (q[3] - up) * w
+        d = d or part(name, i, q[1], q[5])
+        local p = 1 + (q[3] - up) * w
         for y = MID - up + 1, MID - h do
           local r = rows[y]
           rows[y] = sub(r, 1, a) .. sub(d, p + a - left, p + b - left - 1) .. sub(r, b + 1)
@@ -257,9 +325,9 @@ local function over_side(name, f, s)
       local stop, dir, most, least = free(a, left + w)
       local from = a
       for c = a, stop - 1 do lim[c] = min(cap[c], floor((right and c * 8 - 240 or 232 - c * 8) / (k - .5) * R) + 1) end -- the lower end of the column
-      d = d or V.load(name)
+      d = d or part(name, right and q[7] + 1 or q[7], right and q[1] + q[6] or q[1], q[6])
       local up = most < q[3] and most or q[3]
-      local p, b = q[1] + (right and q[6] or 0) + 1 + (q[3] - up) * step, stop
+      local p, b = 1 + (q[3] - up) * step, stop
       local slope = up > least
       if slope then if dir > 0 then a = b - 1 else b = a + 1 end end
       local x0, x1 = a - left, b - left
@@ -305,6 +373,12 @@ end
 -- cut-out pictures: four bytes per row (start, solid run from, to, end), then the mask, then the ink
 local FORMAT = { '<I1', '<I2', '<I3', '<I4' }
 local function blend(r, at, s, m, ink, n)
+  -- Most outlines fit in one byte. Avoid an output table and concat per edge.
+  if n==1 then return char(byte(r,at) & ~byte(s,m) | byte(s,ink)) end
+  if n<=4 then
+    local fm=FORMAT[n]
+    return pack(fm,unpack(fm,r,at) & ~unpack(fm,s,m) | unpack(fm,s,ink))
+  end
   local out, i = {}, 0
   while n > 0 do
     local k = n < 4 and n or 4
@@ -331,8 +405,15 @@ local function lay(name, left, a, b, dy)
       if to > hi then to = hi elseif to < from then to = from end
       local r, mk = rows[top + y + 1], h * 4 + y * w + 1
       local ink = mk + w * h
+      if from==lo+1 and hi==to+1 then
+        -- A silhouette with one mixed byte at either edge.
+        local x=left+lo
+        rows[top+y+1]=sub(r,1,x)..char(byte(r,x+1)&~byte(s,mk+lo)|byte(s,ink+lo))
+          ..sub(s,ink+from,ink+to-1)..char(byte(r,left+hi)&~byte(s,mk+to)|byte(s,ink+to))..sub(r,left+hi+1)
+      else
       rows[top + y + 1] = sub(r, 1, left + lo) .. (from > lo and blend(r, left + lo + 1, s, mk + lo, ink + lo, from - lo) or '') .. sub(s, ink + from, ink + to - 1)
         .. (hi > to and blend(r, left + to + 1, s, mk + to, ink + to, hi - to) or '') .. sub(r, left + hi + 1)
+      end
     end
   end
 end
@@ -377,10 +458,26 @@ local function place(e)
 end
 
 -- look: { wall = function(ahead, aside) -> face or nil, floor; ceil = name; along = the player looks along x; marks, list; hand }
+-- The cache key describes what can actually be seen, including open
+-- doors, stains, injuries and weapon pose. Camera position alone is unsafe.
+local function frameKey(look,wall,floors)
+  local key={look.ceil,look.along and 'x' or 'y',look.verticalRail and 'v' or 'h',look.hand or '-'}
+  for f=0,5 do
+    for i=f*16-f-2,f*16+f+2 do
+      key[#key+1]=wall[i] or '.'..(floors[i] or '-')
+    end
+  end
+  for _,group in ipairs({look.marks or {},look.list}) do
+    key[#key+1]=':'
+    for _,e in ipairs(group) do
+      key[#key+1]=e[1]; key[#key+1]=e[2]; key[#key+1]=e[3]
+      key[#key+1]=e[5] or 0; key[#key+1]=e.scratched and 'nick' or e.side and 'side' or '-'
+    end
+  end
+  return concat(key,'|')
+end
 function V.show(look)
   V.tidy()
-  local up = V.load('ceil:' .. look.ceil)
-  for y = 1, MID do rows[y] = sub(up, y * 60 - 59, y * 60) end
   local wall, floors = {}, {}
   for f = 0, 5 do
     for s = -f - 2, f + 2 do
@@ -389,6 +486,19 @@ function V.show(look)
       wall[f*16+s],floors[f*16+s]=w,ground
     end
   end
+  local key
+  if capacity>0 and not look.roof and not look.transient and not list then
+    key=frameKey(look,wall,floors)
+    for _,snapshot in ipairs(frames) do
+      if snapshot.key==key then
+        V.stats.hits=V.stats.hits+1
+        for i=1,26 do assert(layer:set_bits(snapshot[i],(i-1)*16)) end
+        return
+      end
+    end
+  end
+  local up = V.load('ceil:' .. look.ceil)
+  for y = 1, MID do rows[y] = sub(up, y * 60 - 59, y * 60) end
   for i = 0, 59 do cf[i], lim[i] = nil, nil end
   -- places with a sky and roofs side by side: every cell has a ceiling of its own
   local roof, LOW = look.roof and {}, { fence = true, rubble = true, train = true }
@@ -434,17 +544,17 @@ function V.show(look)
     if n == 0 then n = 1; run[1] = { 0, 'conc' } end
     for i = 1, n do
       local k = run[i][2]
-      run[i][3], run[i][4] = V.load('floor:' .. k), (k == 'rail' or k == 'wood') and (k == 'rail' and not look.verticalRail) == look.along and 12480 or 0
+      run[i][3] = part('floor:' .. k, (k == 'rail' or k == 'wood') and (k == 'rail' and not look.verticalRail) == look.along and 2 or 1)
     end
-    local d, o = run[1][3], run[1][4]
-    for y = y0, y1 do local p = o + (y - MID) * 60; rows[y] = sub(d, p - 59, p) end
+    local d = run[1][3]
+    for y = y0, y1 do local p = (y - MID) * 60; rows[y] = sub(d, p - 59, p) end
     for i = 2, n do
-      local x, d, o = run[i][1], run[i][3], run[i][4]
+      local x, d = run[i][1], run[i][3]
       for y = y0, y1 do
         local c = floor(240 + (y - MID - .5) / R * x)
         if c < 480 then
           if c < 0 then c = 0 end
-          local at, r, p = c >> 3, rows[y], o + (y - MID - 1) * 60
+          local at, r, p = c >> 3, rows[y], (y - MID - 1) * 60
           local m = 255 >> (c & 7)
           rows[y] = sub(r, 1, at) .. char(byte(r, at + 1) & ~m & 255 | byte(d, p + at + 1) & m) .. sub(d, p + at + 2, p + 60)
         end
@@ -501,10 +611,16 @@ function V.show(look)
     if a.pool or b.pool then return a.pool == true and not b.pool end
     return a.ground == true and not b.ground
   end)
-  for _, e in ipairs(look.list) do V.tidy(); e.seen = place(e) end
+  for i,e in ipairs(look.list) do if i%4==1 then V.tidy() end; e.seen = place(e) end
   if look.hand then local m = index[look.hand]; lay(look.hand, m[5], max(0, -m[5]), min(m[3], ROW - m[5])) end
   layer = layer or assert(ctx.layers:create(480, 416))
-  put(layer, rows, 416)
+  local snapshot
+  if key then
+    next_frame=next_frame%capacity+1
+    snapshot=frames[next_frame] or {}
+    snapshot.key=key;frames[next_frame]=snapshot
+  end
+  put(layer,rows,416,snapshot)
 end
 function V.layer() return layer end
 function V.post(name) layer = layer or assert(ctx.layers:create(480, 416)); if index[name] then assert(layer:set_bits(V.load(name), 0)); return true end end

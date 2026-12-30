@@ -1,11 +1,11 @@
 {
   "app_id": "depot17",
-  "display_name": "Peregon",
+  "display_name": "Last Station",
   "display_names": {
-    "ru": "Перегон",
-    "en": "Peregon"
+    "ru": "Конечная",
+    "en": "Last Station"
   },
-  "version": "0.16.0",
+  "version": "0.18.0",
   "api": "2.33",
   "author": "XT1245746",
   "description": "A role-playing game in a dead metro: your hero, your home station, twelve stations on the line and the people everything depends on.",

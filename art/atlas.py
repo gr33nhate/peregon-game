@@ -253,7 +253,9 @@ for obj,size in OBJECTS.items():
         for col,view in enumerate(ELEVATIONS):
             key = obj+view+stage
             src = 'prop_'+obj if not stage and not view and 'prop_'+obj in REGIONS else key
-            sheet,box = 'props/'+obj,(row,col,3,3,col==2 and obj in ('van','jeep','chair'))
+            # The side view looks to the left: what stands with its back to a wall on the right.
+            turned = obj in ('van','jeep','bench','bed','genset') or obj=='chair' and row<2
+            sheet,box = 'props/'+obj,(row,col,3,3,col==2 and turned)
             if row==2 and obj=='bin':
                 sheet,box = 'props/openend',(0,col,1,3,False)
             if row==2 and obj in ('extinguisher','lamp'):

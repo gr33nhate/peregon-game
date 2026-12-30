@@ -2,29 +2,29 @@ local G, P, Kit = require('game'), require('place'), require('kit')
 local say = Kit.say
 local function ready() return P.used('S') and P.used('W') and G.is('trolley') end
 return {
-  name = { 'Депо', 'The Depot' }, walls = { 'brick', 'metal', 'train' }, ceil = 'vault', start = 'A',
+  name = { 'Депо', 'The Depot' }, walls = { 'brick', 'metal', 'brick' }, ceil = 'vault', start = 'A',
   goal = function()
     if not G.is('trolley') then return G.has('coil', 1) and { 'Поставь катушку на дрезину', 'Fit the coil to the trolley' } or { 'Дрезине нужна катушка: ящик в Арсенале, лавка Фомы или своя работа', 'The trolley needs a coil: a crate in the Arsenal, Foma\'s shop or your own hands' } end
     return ready() and { 'Стрелки переведены. Поехали', 'The points are set. Let us go' } or { 'Переведи обе стрелки: в башне и в яме', 'Set both points: in the tower and in the pit' }
   end,
-  rel = { [1] = 'train', [5] = 'miner', [4] = 'gear' },
+  rel = { { 4, 15, 0, 'gear' }, { 5, 19, 15, 'miner' } },
   rooms = { { 'Главный путь', 'Main track' }, { 'Башня стрелочника', 'Pointsman\'s tower' }, { 'Смотровая яма', 'Inspection pit' }, { 'Мастерская', 'Workshop' }, { 'Между поездами', 'Between the trains' }, { 'Бытовка', 'Crew room' }, { 'Тупик', 'Dead end' } },
   plan = [[
 ################################
 #,,,,,#,^,,,,,,,,,,,|#@,,,,,,,,k
 #,2,,,+,,c,,4,,,,u,,,+,,,6,,,q,#
 S,,,,,#,,,,,,b,,,*,,,#,,,,,,,,,#
-#,,N,,#,,,c,,,,,,,,,,#,,q,,,X,,#
+#,,N,,#,,,c,,,,,,,,,,#,,,q,,X,,#
 ##+############+########+#######
-#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#
-#,,TTTTTTTT,,TTTTTTTTT,,TTTT,,,#
+#,,,,,,,|,,,,,,,,,,,,,,,,,,,,,,#
+#==TTTTTTTT==TTTTTTTTT==TTTT===#
 #,,,,,,,,,,,,,,,5,,,,r,,,,,,,,,#
-#,,TTTTTTTTTTTT,,TTTTTTTTTTT,,,#
-#,?,,,>>,,,,,,,,,,,,,,,,,,,,,,,#
-#..............................#
+#==TTTTTTTTTTTT==TTTTTTTTTTT===#
+#,?,,,>>,,,,,,,,,,,^,,,,,,,,,,,#
+#.........................b....#
 A===1================R===D=====E
-#..............................#
-#,,,,,,,,,,,c,,,,,,,,,,>>,,,?,,#
+#.......?......................#
+#,,,,,,,,,,,c,,,,,h,,,,>>,,,?,,#
 ###+######%%%%%%+%%%%%###+######
 #,,,,,,#::::::::::::::#,,,,,,,,#
 #,c,,,,#::::3:::::::::#,,7,,,l,#
@@ -43,11 +43,11 @@ A===1================R===D=====E
         { t = { 'Намотать самому (4 электроники)', 'Wind one yourself (4 electronics)' }, c = function() return G.has('elec', 4) end, k = { 'mech', 4 }, f = function() G.take('elec', 4); G.set('trolley'); G.xp('mech', 12); G.diary('trolley') end, to = say { 'Четыреста витков, и ни одного лишнего. Дрезина оживает.', 'Four hundred turns and not one too many. The trolley comes alive.' }, no = say({ 'Обмотка дымит. Часть электроники пропала.', 'The winding smokes. Some electronics are lost.' }, nil, function() G.take('elec', 2) end) },
         { t = { 'Уйти', 'Leave' } } } } end
       if not ready() then return say { 'Дрезина готова, но стрелки ведут в тупик. Одна в башне, другая в яме.', 'The trolley is ready but the points lead to a dead end. One is in the tower, one in the pit.' } end
-      return { t = G.is('pact_mil') and { 'Путь свободен до самой Конечной.', 'The track is clear all the way to Konechnaya.' } or { 'Путь свободен до самой Конечной. На Казарменной так и ждут приказа: с военными линия была бы целой.', 'The track is clear all the way to Konechnaya. At Kazarmennaya they still wait for an order: with the soldiers the line would be whole.' }, o = {
+      return { t = G.is('pact_mil') and { 'Путь свободен до самой Конечной.', 'The track is clear all the way to Last Station.' } or { 'Путь свободен до самой Конечной. На Казарменной так и ждут приказа: с военными линия была бы целой.', 'The track is clear all the way to Last Station. At Kazarmennaya they still wait for an order: with the soldiers the line would be whole.' }, o = {
         { t = { 'Поехали', 'Let us go' }, f = function() G.set('done_depo'); G.diary('depo') end, to = function() return { exit = { exit = 'konechnaya', at = 'A', ride = true } } end }, { t = { 'Ещё не всё', 'Not yet' } } } }
     end },
     S = { wall = 'switch', label = { 'Стрелка', 'Points' }, act = Kit.levers('lv', { { 'Путь 1', 'Track 1' }, { 'Путь 2', 'Track 2' }, { 'Путь 3', 'Track 3' } }, { 2, 2, 3 }, { 'Рычаги трёх путей. На каждом мелом нацарапаны чёрточки.', 'Levers of three tracks. Chalk ticks on each.' }, function() return say { 'Далеко внизу лязгает железо. Первая стрелка встала.', 'Iron clangs far below. The first points are set.' } end) },
-    N = { text = { 'Мелом на доске: «Чтобы на Конечную: второй, ещё раз второй, потом третий. И не дёргай первый, он к сирене подключён. Дед».', 'Chalk on a board: "For Konechnaya: second, second again, then third. And do not pull the first, it is wired to the siren. Grandad."' } },
+    N = { text = { 'Мелом на доске: «Чтобы на Конечную: второй, ещё раз второй, потом третий. И не дёргай первый, он к сирене подключён. Дед».', 'Chalk on a board: "For Last Station: second, second again, then third. And do not pull the first, it is wired to the siren. Grandad."' } },
     W = { wall = 'valve', label = { 'Стрелка', 'Points' }, act = function(i) P.st.used[P.K[i]] = true; Kit.noise(99); return say { 'Ручной привод идёт тяжело и громко. Вторая стрелка встала. Где-то проснулись.', 'The manual drive is heavy and loud. The second points are set. Something has woken up.' } end, once = true },
     R = { foe = 'shram', when = function() return not G.is('shram') end, fall = function(how) G.set('shram', how == 'kill' and 'dead' or 'left'); G.diary('shram') end },
     X = { npc = 'shram', when = function() return G.is('shram') == 'left' end, talk = function()

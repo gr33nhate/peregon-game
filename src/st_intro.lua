@@ -8,28 +8,28 @@ return {
   faces = { 'entry', 'entry1', 'tile' },
   zone = function(_, y) return y < 7 and 1 or y < 15 and 3 or 2 end,
   goal = { 'Спустись в метро и пройди за ворота', 'Go down to the metro and get behind the gates' },
-  rel = { [2] = 'train', [3] = 'clock' },
+  rel = { { 3, 11, 9, 'clock' }, { 2, 11, 19, 'torch' } },
   rooms = { { 'Улица у библиотеки', 'Street by the library' }, { 'Гермоворота', 'The blast gates' }, { 'Вестибюль', 'Ticket hall' } },
   plan = [[
 HHHHHHHHHHHHHHHHHH
 H--{---(----}<---H
 H1---S---W-----)-H
 H--------------t-H
-H-a<--------C----H
+H-a<-------?C----H
 HHHHHH-----HHHHHHH
 HHHHHH-----HHHHHHH
 HHHHHHH,,,HHHHHHHH
 %%%%%%%,,,%%%%%%%%
 %%%j%%%,,,%%%j%%%%
-%,,,,,,,,,,,,,,,,%
+%,,h,,,,,,,,,,h,,%
 %,K,,,,,,,,,,,,G,%
-%,3,,,,,,,,,,,,,,%
+%,3,,?,,,,,,|,,,,%
 %%%%%%%,,,%%%%%%%%
 %%%%%%%,,,%%%%%%%%
 #######,,,,#######
-#.....>o..o>.....#
+#....h>o..o>h....#
 #2.D.........B..Z#
-#......o..o......#
+#.?....o..o......#
 #########X########
 ##################
 ]],

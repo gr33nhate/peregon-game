@@ -9,8 +9,9 @@ local floor = math.floor
 U.light = false
 local function ink(c) c = c or 15; if U.light then return c end return 15 - c end
 U.ink = ink
-local GL, place, SIZE = require('glyphs'), {}, { 40, 28, 20 }
-do
+local GL, place, tall = nil, {}, 1 -- tall: how much a low screen (X4 Neo) presses the page from above; its pictures and letters stay as they are
+local function alphabet(name)
+  GL, place = require(name), {}
   local i = 0
   for _, c in utf8.codes(GL.order) do
     i = i + 1; place[c] = i
@@ -18,16 +19,24 @@ do
   end
   for a, b in pairs(GL.same) do local n, u = place[utf8.codepoint(b)], utf8.codepoint(a); place[u], place[u + 32] = n, n end
 end
-function U.open(c) ctx, fonts = c, {} end
+function U.open(c)
+  ctx, fonts = c, {}
+  U.own = ({ [688] = '688', [758] = '758' })[c.screen.width] or '' -- these screens have a sheet with letters of their own size
+  alphabet('glyphs' .. U.own)
+end
 local function px(n) return floor(n * scale + .5) end
+local function py(n) return floor(n * scale * tall + .5) end
+local function high(n) return n <= 4 and px(n) or py(n) end -- thin lines stay thin
 U.px = px
 function U.begin(canvas)
   g = canvas; U.g = canvas
   local w, h = g:size()
   local k = math.min(w / 480, h / 800)
+  tall = 1
+  if k < 1 and k > .9 then k, tall = 1, k end
   if k ~= scale then scale, fonts = k, {} end
-  U.scale = scale
-  U.ox, U.oy = (w - px(480)) // 2, (h - px(800)) // 2
+  U.scale, U.tall = scale, scale * tall
+  U.ox, U.oy = (w - px(480)) // 2, (h - py(800)) // 2
   U.hot, U.main = {}, nil
   g:clear(ink(0))
 end
@@ -70,8 +79,15 @@ local function font(n)
   return f
 end
 function U.poly(t, color)
+  -- Native 480x800 coordinates on X4 Pro. Keep rounding fractional
+  -- arrow tips, but skip scaling, offsetting and copying every vertex.
+  if scale==1 and tall==1 and U.ox==0 and U.oy==0 then
+    for i=1,#t do t[i]=floor(t[i]+.5) end
+    g:polygon(t,{fill=true,color=ink(color)})
+    return
+  end
   local q = {}
-  for i = 1, #t, 2 do q[i], q[i + 1] = U.ox + px(t[i]), U.oy + px(t[i + 1]) end
+  for i = 1, #t, 2 do q[i], q[i + 1] = U.ox + px(t[i]), U.oy + py(t[i + 1]) end
   g:polygon(q, { fill = true, color = ink(color) })
 end
 local poly = U.poly
@@ -83,82 +99,96 @@ function U.box(x, y, w, h, color, line, corner) -- corner: the size of the cut; 
     if line then cut(x + line, y + line, w - 2 * line, h - 2 * line, math.max(1, c - (line + 1) // 2), 15 - (color or 15)) end
     return
   end
-  g:rect(U.ox + px(x), U.oy + px(y), px(w), px(h), { color = ink(color), fill = not line, line_width = line and math.max(1, px(line)) or nil })
+  g:rect(U.ox + px(x), U.oy + py(y), px(w), high(h), { color = ink(color), fill = not line, line_width = line and math.max(1, px(line)) or nil })
 end
 local box = U.box
 function U.shade(x, y, w, h, density, color, kind) -- a screen of dots or lines over a place
-  if g.pattern then g:pattern(U.ox + px(x), U.oy + px(y), px(w), px(h), { kind = kind or 'dot', density = density, color = ink(color) }) end
+  if g.pattern then g:pattern(U.ox + px(x), U.oy + py(y), px(w), high(h), { kind = kind or 'dot', density = density, color = ink(color) }) end
 end
 function U.line(x, y, u, v, w, color) -- a thin strip: the reader's own lines have no width on some versions
   local n = math.sqrt((u - x) ^ 2 + (v - y) ^ 2); if n < 1 then return end
   local a, b = (y - v) / n * w / 2, (u - x) / n * w / 2
   U.poly({ floor(x + a + .5), floor(y + b + .5), floor(u + a + .5), floor(v + b + .5), floor(u - a + .5), floor(v - b + .5), floor(x - a + .5), floor(y - b + .5) }, color)
 end
-function U.dot(x, y, r, color) g:circle(U.ox + px(x), U.oy + px(y), px(r), { fill = true, color = ink(color) }) end
-local function length(s, size) -- of a line in our own capitals; nil when a letter is missing
-  local t, w = GL[size], 0
+function U.dot(x, y, r, color) g:circle(U.ox + px(x), U.oy + py(y), px(r), { fill = true, color = ink(color) }) end
+local function length(s, n, squeeze) -- of a line in our own capitals, in dots of the screen; nil when a letter is missing. n: 1 is the biggest size
+  local t, w = GL[n], 0
+  local size = t.size
   for _, c in utf8.codes(s) do
     if c == 32 then w = w + size // 3
     else
       local i = place[c]
       if not i then return end
-      w = w + (t[i] & 255) + t.gap
+      w = w + (t[i] & 255) + t.gap - (squeeze or 0)
     end
   end
-  return w - t.gap
+  return floor((w - t.gap) * scale / GL.scale + .5)
 end
 local function first(n) return n >= 34 and 1 or n >= 24 and 2 or 3 end
 local cell, how = { x = 0, y = 0, w = 0, h = 0 }, {} -- one table for all letters: a screen has hundreds of them
 how.src = cell
-local function letters(x, y, s, size, color, squeeze) -- y: the middle
-  local t, at = GL[size], y - size // 2
+local function letters(x, y, s, n, color, squeeze) -- x: dots of the screen, y: the middle, on the page
+  local t, k = GL[n], scale / GL.scale
+  local size = t.size
+  local same = math.abs(k - 1) < .01
+  local at = U.oy + py(y) - floor(size * (same and 1 or k) / 2)
+  if not same then x = x / k end
   how.invert = ink(color) == 0 or nil
+  local sheet=U.sheet()
   for _, c in utf8.codes(s) do
     if c == 32 then x = x + size // 3
     else
       local v = t[place[c]]
       cell.x, cell.y, cell.w, cell.h = v >> 8 & 0xFFF, v >> 20, v & 255, size
-      if scale ~= 1 then how.w, how.h = math.max(1, px(cell.w)), math.max(1, px(size)) else how.w, how.h = nil, nil end
-      g:image(U.sheet(), U.ox + px(x), U.oy + px(at), how)
+      if same then how.w, how.h = nil, nil else how.w, how.h = math.max(1, floor(cell.w * k + .5)), math.max(1, floor(size * k + .5)) end
+      g:image(sheet, same and x or floor(x * k + .5), at, how)
       x = x + (v & 255) + t.gap - (squeeze or 0)
     end
   end
 end
 function U.width(s, n, bold)
-  if bold and utf8.len(s) then local w = length(s, SIZE[first(n)]); if w then return w end end
+  if bold and utf8.len(s) then local w = length(s, first(n)); if w then return math.ceil(w / scale) end end
   return floor(font(n):measure(s, { bold = bold }) / scale + .5)
 end
 local SIZES = { 52, 40, 34, 30, 26, 23, 20, 18 }
 function U.label(x, y, w, s, n, align, color, bold) -- one line, its middle at y; smaller letters if it does not fit
   if bold and utf8.len(s) then
     for i = first(n), 3 do
-      local l = length(s, SIZE[i])
+      local l, room, tight = length(s, i), px(w), 0
       if not l then break end
-      local tight = 0
-      if l > w and i == 3 then tight = 1; l = l - utf8.len(s) + 1 end
-      if l <= w then return letters(floor(align == 'center' and x + (w - l) / 2 or align == 'right' and x + w - l or x), y, s, SIZE[i], color, tight) end
+      if l > room and i == 3 then tight = 1; l = length(s, i, 1) end
+      if l <= room then return letters(U.ox + px(x) + floor(align == 'center' and (room - l) / 2 or align == 'right' and room - l or 0), y, s, i, color, tight) end
     end
   end
   local f
   n = math.max(n, SIZES[#SIZES]) -- a size below the smallest one must not leave f empty
   for _, k in ipairs(SIZES) do if k <= n then f = font(k); if f:measure(s, { bold = bold }) <= px(w) then break end end end
   local h = f.line_height + 4
-  g:text_box(U.ox + px(x), U.oy + px(y) - h // 2, px(w), h, s, { font = f, color = ink(color), align = align or 'left', valign = 'middle', wrap = 'none', overflow = 'ellipsis', bold = bold })
+  g:text_box(U.ox + px(x), U.oy + py(y) - h // 2, px(w), h, s, { font = f, color = ink(color), align = align or 'left', valign = 'middle', wrap = 'none', overflow = 'ellipsis', bold = bold })
 end
 local label = U.label
+-- The objective often lasts dozens of steps. Cache only the last layout,
+-- never the paint. The font table changes with the language or scale.
+local layout={}
 function U.text(x, y, w, h, s, n, align, valign, color) -- many lines; returns the height used
   local f, used
   n = math.max(n, SIZES[#SIZES])
-  for _, k in ipairs(SIZES) do
-    if k <= n then
-      f = font(k)
-      local _, hh, fit = f:layout(s, px(w), px(h), { wrap = 'word', line_gap = px(3) })
-      used = hh
-      if fit >= #s then break end
+  if layout.fonts==fonts and layout.s==s and layout.w==w and layout.h==h and layout.n==n and layout.tall==tall then
+    f,used=layout.f,layout.used
+  else
+    for _, k in ipairs(SIZES) do
+      if k <= n then
+        f = font(k)
+        local _, hh, fit = f:layout(s, px(w), py(h), { wrap = 'word', line_gap = px(3) })
+        used = hh
+        if fit >= #s then break end
+      end
     end
+    layout.fonts,layout.s,layout.w,layout.h,layout.n,layout.tall=fonts,s,w,h,n,tall
+    layout.f,layout.used=f,used
   end
-  g:text_box(U.ox + px(x), U.oy + px(y), px(w), px(h), s, { font = f, color = ink(color), align = align or 'left', valign = valign or 'top', wrap = 'word', overflow = 'ellipsis', line_gap = px(3) })
-  return used and floor(used / scale) or 0
+  g:text_box(U.ox + px(x), U.oy + py(y), px(w), py(h), s, { font = f, color = ink(color), align = align or 'left', valign = valign or 'top', wrap = 'word', overflow = 'ellipsis', line_gap = px(3) })
+  return used and math.ceil(used / scale / tall) or 0
 end
 function U.zone(x, y, w, h, cmd, arg, diamond) U.hot[#U.hot + 1] = { x, y, w, h, cmd, arg, diamond } end -- diamond: only the rhombus inside counts
 -- Wayfinding marks. All measurements use the same 32-dot drawing grid.
@@ -240,7 +270,15 @@ function U.arrow(x, y, d, r, color) -- d as on the plan: 1 up, 2 right, 3 down, 
   poly({ x + a, y + b, x - a * .6 - b * .85, y - b * .6 + a * .85, x - a * .25, y - b * .25, x - a * .6 + b * .85, y - b * .6 - a * .85 }, color)
 end
 function U.image(img, x, y, src, w, h, invert)
-  g:image(img, U.ox + px(x), U.oy + px(y), { src = src, w = scale ~= 1 and px(w or src.w) or nil, h = scale ~= 1 and px(h or src.h) or nil, invert = invert })
+  if tall ~= 1 and not h then -- dot for dot: a big picture loses rows above and below, a small one stands where its middle is
+    local top, much = U.oy + py(y), src.h
+    if much > 100 then
+      local n = math.min(much, U.oy + py(y + much) - top)
+      src = { x = src.x, y = src.y + (much - n) // 2, w = src.w, h = n }
+    else top = U.oy + py(y + much / 2) - much // 2 end
+    return g:image(img, U.ox + px(x), top, { src = src, invert = invert })
+  end
+  g:image(img, U.ox + px(x), U.oy + py(y), { src = src, w = scale ~= 1 and px(w or src.w) or nil, h = scale ~= 1 and px(h or src.h) or nil, invert = invert })
 end
 function U.icon(x, y, src, color) U.image(U.sheet(), x, y, src, nil, nil, ink(color) == 0 or nil) end -- from the sheet of icons
 function U.effect(fx,y)

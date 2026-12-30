@@ -81,8 +81,8 @@ ORDER = ''.join(G)
 SIZES = {40: 1.42, 28: 1.36, 20: 1.36}  # height of a line in dots: the width of the pen on the grid
 
 
-def glyph(ch, size):
-    w, *strokes = G[ch]; pen = SIZES[size] / 2; k = size / 10.4; ss = 6
+def glyph(ch, size, pen=None):
+    w, *strokes = G[ch]; pen = (pen or SIZES[size]) / 2; k = size / 10.4; ss = 6
     W = max(3, round((w + 2 * pen) * k)); H = size
     y, x = np.mgrid[:H * ss, :W * ss]; x = (x + .5) / ss / k - pen - (W / k - w - 2 * pen) / 2; y = (y + .5) / ss / k - 2.35 - .05
     ink = np.zeros(x.shape, bool)
@@ -96,23 +96,31 @@ def glyph(ch, size):
     return np.asarray(Image.fromarray(ink.astype('uint8') * 255).resize((W, H), Image.Resampling.BOX)) >= 128
 
 
-def sheet(width=480):
-    """rows of glyphs and, for every size, where every letter is: [(x, y, w)] in the order of ORDER"""
-    rows, where, top = [], {}, 0
-    for size in SIZES:
-        line, x, at = np.zeros((size, width), bool), 0, []
+def sheet(width=480, k=1., above=None):
+    """rows of glyphs and, for every size, where every letter is: [(x, y, w)] in the order of ORDER.
+    k: a bigger screen gets letters of its own; above: what already lies on the sheet: the letters go to the right of it and below it"""
+    h, left = above.shape if above is not None else (0, 0); im = np.zeros((1600, width), bool); where, y, end, low = [], 0, h, 0
+    if h: im[:h, :left] = above
+    if width - left < 150: y, left = h, 0  # no room at the side
+    x = left; tall = 0  # a smaller size goes on in the row of the bigger one: X4 Neo takes no layer above 768
+    for base in SIZES:
+        size = round(base * k); at = []; tall = max(tall, size)
+        if left and y + tall > end: y, left, x, tall = max(h, y), 0, 0, size
         for ch in ORDER:
-            g = glyph(ch, size)
-            if x + g.shape[1] > width: rows.append(line); top += size; line, x = np.zeros((size, width), bool), 0
-            line[:, x:x + g.shape[1]] = g; at.append((x, top, g.shape[1])); x += g.shape[1]
-        rows.append(line); top += size; where[size] = at
-    return np.vstack(rows), where
+            g = glyph(ch, size, SIZES[base])
+            if x + g.shape[1] > width:
+                y += tall; tall = size
+                if left and y + size > end: y, left = max(h, y), 0
+                x = left
+            im[y:y + size, x:x + g.shape[1]] = g; at.append((x, y, g.shape[1])); x += g.shape[1]; low = max(low, y + size)
+        where.append((size, at))
+    return im[:max(h, low)], where
 
 
-def lua(where):  # the order of the letters and the places of all sizes; small letters mean the same as big ones
+def lua(where, k=1.):  # the order of the letters and the places of all sizes; small letters mean the same as big ones
     low = {k: v for k, v in SAME.items() if k not in 'ЁЙ'}
-    s = 'return { order = %s, same = { %s },\n' % (lua_str(ORDER), ', '.join(f"[{lua_str(a)}] = {lua_str(b)}" for a, b in low.items()))
-    for size, at in where.items(): s += '  [%d] = { gap = %d, %s },\n' % (size, max(1, round(size * .075)), ', '.join(str(y * 0x100000 + x * 0x100 + w) for x, y, w in at))
+    s = 'return { scale = %s, order = %s, same = { %s },\n' % (k, lua_str(ORDER), ', '.join(f"[{lua_str(a)}] = {lua_str(b)}" for a, b in low.items()))
+    for size, at in where: s += '  { size = %d, gap = %d, %s },\n' % (size, max(1, round(size * .075)), ', '.join(str(y * 0x100000 + x * 0x100 + w) for x, y, w in at))
     return s + '}\n'
 def lua_str(s): return '"' + s.replace('"', '\\"') + '"'
 
@@ -127,7 +135,7 @@ def write(s, size, gap=None):
 
 if __name__ == '__main__':
     import sys
-    L = [('ПЕРЕГОН БИБЛИОТЕЧНАЯ', 40), ('АБВГДЕЁЖЗИЙКЛМНОП', 40), ('РСТУФХЦЧШЩЪЫЬЭЮЯ', 40), ('0123456789 8/24 +10% ×3', 40), ('ABCDEFGHIJKLMNOPQRS', 40), ('TUVWXYZ «ЦЕЛЬ»: (1) !?', 40), ('Новая игра · Рюкзак 30/33', 28), ('Карта линии 17, прицел 95%', 28), ('Затопленная платформа', 20), ('Зарядить пистолет 8/24 Mechanics', 20)]
+    L = [('КОНЕЧНАЯ БИБЛИОТЕЧНАЯ', 40), ('АБВГДЕЁЖЗИЙКЛМНОП', 40), ('РСТУФХЦЧШЩЪЫЬЭЮЯ', 40), ('0123456789 8/24 +10% ×3', 40), ('ABCDEFGHIJKLMNOPQRS', 40), ('TUVWXYZ «ЦЕЛЬ»: (1) !?', 40), ('Новая игра · Рюкзак 30/33', 28), ('Карта линии 17, прицел 95%', 28), ('Затопленная платформа', 20), ('Зарядить пистолет 8/24 Mechanics', 20)]
     im = Image.new('L', (620, 420), 0); y = 6
     for s, n in L: a = write(s, n); im.paste(Image.fromarray(np.where(a, 255, 0).astype('u1')), (8, y)); y += n + 4
     im.resize((1240, 840), 0).save(sys.argv[1]); print(sheet()[0].shape, len(ORDER))

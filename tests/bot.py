@@ -153,7 +153,7 @@ class Bot:
     def options(self):  # what is written on the buttons of a talk
         out = {}; ops = self.e.ops(); u = self.e.H[b'env'][b'require'](b'ui')
         for v in u[b'hot'].values():
-            if v[5] == b'pick': out[v[6]] = ' '.join(o[6].decode() for o in ops if o[0] == b'text' and v[2] * u[b'scale'] <= o[2] < (v[2] + v[4]) * u[b'scale'])
+            if v[5] == b'pick': out[v[6]] = ' '.join(o[6].decode() for o in ops if o[0] == b'text' and v[2] * u[b'tall'] <= o[2] - u[b'oy'] < (v[2] + v[4]) * u[b'tall'])
         return {i: self.russian(t) for i, t in out.items()} if self.en else out
     def russian(self, t):  # the answers are chosen by their Russian text
         if self.words is not PAIRS: t = t.replace(' ', '')

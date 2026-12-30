@@ -33,7 +33,22 @@ R.LOOT = {
 
 function R.bind()
   S = G.S; p = S.raid
-  if p then m = P.enter(p.id); st = P.st; P.look(p.x, p.y, p.d) end
+  if p then
+    m = P.enter(p.id); st = P.st
+    -- A save can be on a doorway or floor tile changed in a newer plan.
+    local i=P.i(p.x,p.y)
+    if P.block(i) then
+      for d=1,4 do
+        local x,y=p.x+DX[d],p.y+DY[d]
+        if P.inside(x,y) and not P.block(P.i(x,y)) and not P.foe(P.i(x,y)) then
+          p.x,p.y=x,y; break
+        end
+      end
+    end
+    P.look(p.x, p.y, p.d)
+  else
+    m,st=nil,nil; P.release()
+  end
   R.p = p
 end
 function R.go(id, at) -- arrive at a station; at: the letter of the gate we come from
@@ -57,7 +72,14 @@ function R.go(id, at) -- arrive at a station; at: the letter of the gate we come
   if first and m.d.first then m.d.first() end
   return first
 end
-function R.leave() if not m.d.home then S.share = S.share or {}; S.share[S.raid.id] = P.share() end; P.keep(); if not m.d.home then P.store(S.raid.id, st) end; S.st[S.raid.id] = nil; S.raid = nil; p = nil; R.p = nil end
+function R.leave()
+  local id = S.raid.id
+  if not m.d.home then S.share = S.share or {}; S.share[id] = P.share() end
+  P.keep()
+  if not m.d.home then P.store(id, st) end
+  S.st[id], S.raid = nil, nil
+  R.bind()
+end
 
 local function me() return P.i(p.x, p.y) end
 R.me = me
@@ -204,6 +226,7 @@ local function damage(i, amount, from)
     st.fall = st.fall or {}
     st.fall[K[i]] = from
   end
+  if stage==2 then m.revision=(m.revision or 0)+1 end
   st.damage[K[i]] = stage
   return stage
 end
@@ -342,14 +365,18 @@ local function enemies(stepped)
     if f.hp > 0 and not ev.dead then
       local F = R.FOES[f.k]
       if not R.peaceful(f) then
-        local far
-        if F.doors then any = any or P.paths(here, true, 14); far = any else near = near or P.paths(here, nil, 14); far = near end
-        local n = far[f.i] or 999
+        -- A path cannot be shorter than the Manhattan distance. Dormant
+        -- enemies outside their senses need no flood fill on this turn.
         local a, b = P.xy(f.i)
-        local sees
-        if F.smell then sees = n <= F.smell
-        elseif F.hear then sees = stepped and n <= F.hear + (m.floor[here] == 'water' and 3 or 0)
-        else sees = max(abs(a - p.x), abs(b - p.y)) <= 6 and (f.al > 0 or not f.back or true) and P.clear(f.i, here, false) end
+        local dx,dy = abs(a-p.x),abs(b-p.y)
+        local sense = F.smell or (F.hear and stepped and F.hear + (m.floor[here]=='water' and 3 or 0))
+        local sees = not F.smell and not F.hear and max(dx,dy)<=6 and P.clear(f.i,here,false)
+        local far
+        if sees or f.al>0 or (sense and dx+dy<=sense) then
+          if F.doors then any = any or P.paths(here, true, 14); far = any
+          else near = near or P.paths(here, nil, 14); far = near end
+          if sense then sees = (far[f.i] or 999)<=sense end
+        end
         if sees then if f.al == 0 then ev.spotted = f.k end; f.al = 9 elseif f.al > 0 then f.al = f.al - 1 end
         if f.reel then f.reel = nil
         elseif f.al > 0 then
@@ -586,7 +613,11 @@ function R.view()
     end
   end
   local x, y, d = p.x, p.y, p.d
-  local function at(f, s) local u, v = x + f * DX[d] - s * DY[d], y + f * DY[d] + s * DX[d]; if P.inside(u, v) then return P.i(u, v) end end
+  local dx,dy,W,H=DX[d],DY[d],m.w,m.h
+  local function at(f,s)
+    local u,v=x+f*dx-s*dy,y+f*dy+s*dx
+    if u>=0 and u<W and v>=0 and v<H then return v*W+u+1 end
+  end
   for f = 1, 5 do
     for s = -f - 1, f + 1 do
       local i = at(f, s)
@@ -652,11 +683,12 @@ function R.view()
       end
     end
   end
+  local here=m.room[me()]
   local hall=P.hall(m,me())
   local over = type(m.d.ceil) == 'function' and m.d.ceil -- a street and rooms: every cell knows what is over it
   local function cell(f, s) return x + f * DX[d] - s * DY[d], y + f * DY[d] + s * DX[d] end
   return { hall=hall, roof = over and function(f, s) local u, v = cell(f, s); return P.inside(u, v) and over(u, v) or 'sky' end,
     lintel = function(f, s) return m.d.lintel and m.d.lintel(cell(f, s)) or 'house' end, within = m.d.within or 'brick', ceil = hall and 'high' or type(m.d.ceil) == 'function' and m.d.ceil(x, y) or m.d.ceil, along = d % 2 == 0, verticalRail = m.d.verticalRail, list = list, marks = marks, hand = not m.d.peace and 'hand_' .. S.hero.hand or nil,
-    wall = function(f, s) local i = at(f, s); if not i then return m.d.outside and 'house' or m.d.walls[1] end; if P.wall(i) then return P.face(i, m.room[P.i(x, y)]) end; return nil, m.floor[i] end }
+    wall = function(f, s) local i = at(f, s); if not i then return m.d.outside and 'house' or m.d.walls[1] end; if P.wall(i) then return P.face(i, here) end; return nil, m.floor[i] end }
 end
 return R
