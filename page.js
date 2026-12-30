@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id), W = 480, H = 800;
   const canvas = $('screen'), cover = $('cover'), say = $('say'), bar = $('bar'), again = $('again');
   const g = canvas.getContext('2d', { willReadFrequently: true });
-  const FONT = 'Arial, "Liberation Sans", Roboto, "Helvetica Neue", sans-serif';
+  const FONT = 'Arial, "Liberation Sans", Roboto, "Helvetica Neue", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif';
   const KEEP = 'peregon:';
   const store = {
     get(k) { try { return localStorage.getItem(KEEP + k); } catch { return null; } },
