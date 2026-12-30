@@ -1,5 +1,6 @@
 -- "Peregon": screens and flow. The rules live in game, raid and base; the stations in st_*.
-local G, P, R, B, V, U, T = require('game'), require('place'), require('raid'), require('base'), require('view'), require('ui'), require('story')
+local G, P, R, B, V, U, T, X = require('game'), require('place'), require('raid'), require('base'), require('view'), require('ui'), require('story'), require('lang')
+local VERSION = '0.16.0' -- the same as in manifest.json: tools/build.py checks it
 local L = G.L
 local ctx, S, screen, stack, fx, fx_timer
 local page, sel, comic, talk, deal, card, report = 1, nil, nil, nil, nil, nil, nil
@@ -44,7 +45,8 @@ local function back_to_dawn()
   for id in pairs(saveIds) do if t.st[id] then P.store(id, t.st[id]) elseif ctx.storage:exists(own('st-' .. id .. '.json')) then ctx.storage:remove(own('st-' .. id .. '.json')) end end
   return true
 end
-local function opt(k, v) local o = ctx.state.opts; if v ~= nil then o[k] = v end; return o[k] end
+local function keep() if R.p then save() else ctx:save_state() end end -- a choice of the player is kept at once
+local function opt(k, v) local o = ctx.state.opts; if v ~= nil then o[k] = v; keep() end; return o[k] end
 local function load_books()
   G.library = nil
   if not opt('books') or not ctx.capabilities.reader or not ctx.reader then return end
@@ -242,11 +244,11 @@ function D.title()
   U.poly({ 0, 474, 480, 474, 480, 478, 0, 478 })
   button(12, 488, 456, 84, L(has and { 'Продолжить', 'Continue' } or { 'Новая игра', 'New game' }), has and 'go' or 'new', 'dark', nil, 40)
   if S and S.dev then button(12, 574, 456, 66, L { 'Закончить осмотр', 'Leave this mode' }, 'devoff') elseif has then button(12, 574, 456, 66, L { 'Новая игра', 'New game' }, 'ask') else button(12, 574, 456, 66, L { 'Как играть', 'How to play' }, 'help') end
-  button(12, 642, 228, 66, G.lang == 1 and 'English' or 'Русский', 'lang'); button(240, 642, 228, 66, L { 'Настройки', 'Settings' }, 'settings')
-  button(12, 712, 456, 66, L { 'Выйти из игры', 'Quit' }, 'quit')
+  button(12, 642, 228, 66, X.name(), 'langs'); button(240, 642, 228, 66, L(U.light and { 'Тёмная тема', 'Dark theme' } or { 'Светлая тема', 'Light theme' }), 'light')
+  button(12, 712, 228, 66, L { 'Настройки', 'Settings' }, 'settings'); button(240, 712, 228, 66, L { 'Выйти', 'Quit' }, 'quit')
 end
 function C.title(k)
-  if k == 'go' then resume() elseif k == 'devoff' then look_around(false) elseif k == 'new' then new_game() elseif k == 'ask' then push('ask') elseif k == 'lang' then G.lang = 3 - G.lang; ctx.state.lang = G.lang; go('title') elseif k == 'settings' then push('settings') elseif k == 'help' then push('help') elseif k == 'quit' then save(); ctx:quit() end
+  if k == 'go' then resume() elseif k == 'devoff' then look_around(false) elseif k == 'new' then new_game() elseif k == 'ask' then push('ask') elseif k == 'langs' or k == 'settings' then push(k) elseif k == 'light' then opt(k, not opt(k)); U.light = opt(k) == true elseif k == 'help' then push('help') elseif k == 'quit' then save(); ctx:quit() end
 end
 function D.ask()
   text(30, 240, 420, 130, L { 'Начать заново? Текущая история пропадёт.', 'Start again? The current story will be lost.' }, 30, 'center', 'middle')
@@ -257,20 +259,29 @@ local function switch(y, s, about, on, cmd)
   box(12, y, 456, 76, 15, 2, 12); label(28, y + 26, 330, s, 23, 'left', 15, true); label(28, y + 54, 330, about, 18)
   box(384, y + 22, 64, 32, 15, not on and 2 or nil, 8); box(on and 420 or 390, y + 28, 22, 20, on and 0 or 15); U.zone(12, y, 456, 76, cmd)
 end
+function D.langs() -- every language by its own name
+  head(L { 'Язык', 'Language' }, L { 'Назад', 'Back' })
+  local two = #X.list > 9
+  for i, q in ipairs(X.list) do
+    local r = two and (i - 1) // 2 or i - 1
+    button(two and 8 + (i - 1) % 2 * 232 or 8, 76 + r * (two and 58 or 76), two and 232 or 464, two and 58 or 76, q[2], 'lang', i == G.lang and 'dark' or nil, q[1], two and 23 or 30)
+  end
+end
+function C.langs(k, a) if k == 'lang' then ctx.state.lang = X.set(ctx, a); keep(); pop() end end
 function D.settings()
   head(L { 'Настройки', 'Settings' }, L { 'Назад', 'Back' })
-  button(8, 72, 464, 64, G.lang == 1 and 'Язык: русский' or 'Language: English', 'lang')
-  switch(140, L { 'Мои книги в игре', 'My books in the game' }, L { 'Названия из твоей библиотеки', 'Titles from your own library' }, opt('books'), 'books')
-  switch(222, L { 'Крупный текст', 'Large text' }, L { 'В разговорах и записках', 'In talks and notes' }, opt('big'), 'big')
-  switch(304, L { 'Вспышки', 'Flashes' }, L { 'Выстрелы и удары на экране', 'Shots and blows on the screen' }, opt('fx'), 'fx')
-  switch(386, L { 'Светлая тема', 'Light theme' }, L { 'Чёрное на белом', 'Black on white' }, opt('light'), 'light')
-  button(8, 466, 464, 66, L { 'Как играть', 'How to play' }, 'help')
-  button(8, 532, 464, 66, S and S.dev and L { 'Закончить осмотр', 'Leave this mode' } or L { 'Дев-режим: открыто всё', 'Dev mode: everything open' }, S and S.dev and 'devoff' or 'dev')
-  text(20, 614, 440, 170, note or L { 'Перегон, версия 0.15.0. Всё сохраняется само. Игра не выходит в сеть, а названия книг остаются на устройстве.', 'Peregon, version 0.15.0. Everything is saved by itself. The game never goes online and book titles stay on the device.' }, 20, 'center')
+  button(8, 68, 464, 66, L({ 'Язык: {l}', 'Language: {l}' }, { l = X.name() }), 'langs')
+  button(8, 134, 232, 74, L { 'Тёмная тема', 'Dark theme' }, 'theme', not U.light and 'dark' or nil, false); button(240, 134, 232, 74, L { 'Светлая тема', 'Light theme' }, 'theme', U.light and 'dark' or nil, true)
+  switch(212, L { 'Мои книги в игре', 'My books in the game' }, L { 'Названия из твоей библиотеки', 'Titles from your own library' }, opt('books'), 'books')
+  switch(292, L { 'Крупный текст', 'Large text' }, L { 'В разговорах и записках', 'In talks and notes' }, opt('big'), 'big')
+  switch(372, L { 'Вспышки', 'Flashes' }, L { 'Выстрелы и удары на экране', 'Shots and blows on the screen' }, opt('fx'), 'fx')
+  button(8, 454, 464, 66, L { 'Как играть', 'How to play' }, 'help')
+  button(8, 520, 464, 66, S and S.dev and L { 'Закончить осмотр', 'Leave this mode' } or L { 'Режим осмотра: всё открыто', 'Look around: all is open' }, S and S.dev and 'devoff' or 'dev')
+  text(20, 606, 440, 170, note or L({ 'Перегон, версия {v}. Всё сохраняется само. Игра не выходит в сеть, а названия книг остаются на устройстве.', 'Peregon, version {v}. Everything is saved by itself. The game never goes online and book titles stay on the device.' }, { v = VERSION }), 20, 'center')
 end
-function C.settings(k)
-  if k == 'lang' then G.lang = 3 - G.lang; ctx.state.lang = G.lang elseif k == 'help' then push('help') elseif k == 'dev' then note = nil; look_around(true) elseif k == 'devoff' then look_around(false)
-  elseif k == 'books' then opt('books', not opt('books')); load_books(); if S then S.fl.nobooks = not opt('books') or nil end elseif k == 'big' or k == 'fx' or k == 'light' then opt(k, not opt(k)); U.light = opt('light') == true end
+function C.settings(k, a)
+  if k == 'langs' then push(k) elseif k == 'theme' then opt('light', a == true); U.light = a == true elseif k == 'help' then push('help') elseif k == 'dev' then note = nil; look_around(true) elseif k == 'devoff' then look_around(false)
+  elseif k == 'books' then opt('books', not opt('books')); load_books(); if S then S.fl.nobooks = not opt('books') or nil end elseif k == 'big' or k == 'fx' then opt(k, not opt(k)) end
 end
 local function body_size() return opt('big') and 30 or 26 end
 function D.help()
@@ -303,7 +314,7 @@ function D.past()
     local perk; for _, p in ipairs(G.PERKS[q[2]]) do for n = 2, 5, 3 do if p[n] == q[3] then perk = p[n + 2] end end end
     label(24, y + 114, 432, '+ ' .. L(perk), 18)
     label(24, y + 136, 432, L { '+ Опыта в полтора раза больше', '+ Learnt half as fast again' }, 18)
-    label(24, y + 158, 432, '- ' .. L(G.SKILL[q[4]]) .. L { ': труднее, и опыт вдвое медленнее', ': harder, learnt at half speed' }, 18)
+    label(24, y + 158, 432, L { '- {s}: труднее, и опыт вдвое медленнее', '- {s}: harder, learnt at half speed', p = { s = G.SKILL[q[4]] } }, 18)
   end
 end
 function C.past(k, id)
@@ -342,7 +353,7 @@ function D.talk()
       if f then text(214, 72, 254, 60, L(f[5]), 20) end
       if f and S and S.base.folk[id] then
         local o = S.base.folk[id].op
-        label(214, 148, 254, L { 'К тебе: ', 'To you: ' } .. L(T.opinion(o)), 20); U.bar(214, 166, 220, 12, math.max(0, o + 100), 200)
+        label(214, 148, 254, L { 'К тебе: {x}', 'To you: {x}', p = { x = T.opinion(o) } }, 20); U.bar(214, 166, 220, 12, math.max(0, o + 100), 200)
       end
     else box(0, show, 480, 3) end
     y = show + 14
@@ -427,7 +438,7 @@ local function compass(d,way) -- a strip as in the sights: the sides of the worl
   for i=-7,7 do if i%4~=0 then box(239+i*15,i%2==0 and 58 or 62,2,i%2==0 and 9 or 5) end end
   for j=-1,1 do label(240+j*60-16,54,32,L(SIDES[(d+j-1)%4+1]),j==0 and 28 or 20,'center',15,true) end
   if way then -- ahead under the strip, to the sides at the edges of the view, behind at the bottom
-    local s=L{'Цель','Aim'}
+    local s=L{'Цель','Objective'}
     local w=U.width(s,20,true)
     if way==1 then U.poly({240,76,251,87,240,98,229,87},0);U.poly({240,78,249,87,240,96,231,87})
     elseif way==3 then box(18,376,w+44,32,0,nil,8);U.arrow(36,391,3,10);label(52,392,w+4,s,20,'left',15,true)
@@ -457,48 +468,51 @@ function D.raid()
   -- what is happening: the enemy with a block for every point of health, or the last news, or the aim
   local wide=(aim or hammer) and 304 or 452
   local f,far,who,what=R.status()
-  if f and not (note and #note>90) then
+  if f and not (note and #note>(wide<400 and 62 or 90)) then
     label(14,438,150,L(who),20,'left',15,true)
     U.bar(168,430,wide-150,14,f.hp,P.hp(f.k))
-    text(14,452,wide,46,note or L(what)..'. '..L({'Шагов: {n}','Steps: {n}'},{n=far}),20,'left','middle')
+    text(14,447,wide,52,note or L(what)..'. '..L({'Шагов: {n}','Steps: {n}'},{n=far}),20,'left','middle')
   else local s = note or L(R.goal() or ''); text(14,422,wide,76,s,#s>(wide<400 and 110 or 180) and 18 or #s>(wide<400 and 70 or 118) and 20 or 23,'left','middle') end
   if aim then button(326,426,150,70,L{'Прицел','Aim'}..' '..R.accuracy(n,true)..'%','aimed',nil,nil,20)
   elseif hammer then button(326,426,150,70,L{'Кувалда','Hammer'},'hammer',nil,nil,20) end
   box(12,502,456,1)
   box(14,523,22,8);box(21,516,8,22)
   label(44,527,84,h.hp..'/'..G.maxhp(),23,'left',15,true)
-  U.bar(130,517,118,20,h.hp,G.maxhp())
+  U.bar(130,517,108,20,h.hp,G.maxhp())
   local got=G.got
   local skill=got and got[1] or gun and 'shoot' or 'force'
   if R.outside() then label(262,527,96,L{'Фильтр','Air'},20,'left');label(360,527,104,tostring(h.air),23,'right',15,true)
   else
-    label(262,527,128,L(G.SKILL[skill])..' '..(got and '+'..got[2] or h[skill]),20,'left',15,got~=nil)
-    U.bar(392,517,76,20,progress(skill))
+    label(250,527,148,L(G.SKILL[skill])..' '..(got and '+'..got[2] or h[skill]),20,'left',15,got~=nil)
+    U.bar(404,517,64,20,progress(skill))
   end
   pad(peace)
   local a=R.act()
   local t=peace and 'map' or R.trigger()
   local title=peace and {'Карта','Map'} or t=='fire' and {'Огонь','Fire'} or t=='load' and {'Зарядить','Reload'} or {'Удар','Strike'}
-  box(246,562,228,118,15,nil,16);U.zone(242,556,238,128,t)
-  if peace then U.sign('map',284,621,0);label(312,621,152,L(title),28,'left',0,true)
+  local plain=peace and a -- one filled card at a time says what to do now
+  box(246,558,228,92,15,plain and 2 or nil,16);U.zone(242,554,238,98,t)
+  if peace then U.sign('map',284,604,plain and 15 or 0);label(312,604,152,L(title),28,'left',plain and 15 or 0,true)
   else
-    profile(h.hand,247,570,0)
-    label(262,656,118,L(title),28,'left',0,true)
-    if gun then label(370,656,94,gun[3]..'/'..G.has(g.ammo),28,'right',0,true) end
+    profile(h.hand,247,562,0)
+    label(262,632,118,L(title),28,'left',0,true)
+    if gun then label(370,632,94,gun[3]..'/'..G.has(g.ammo),28,'right',0,true) end
     if t=='fire' and R.can_load() then -- away from the trigger
       box(330,368,150,46,0);button(332,366,148,50,L{'Зарядить','Reload'},'load',nil,nil,20)
     end
   end
-  local function shortcut(x,w,key,s)
-    box(x,686,w,104,15,2,14)
-    U.sign(key,x+w//2,720)
-    label(x+6,764,w-12,s,20,'center')
-    U.zone(x-2,684,w+4,110,key)
+  -- the button of deeds has a place of its own: it does not become anything else and is dim when there is nothing to do
+  local now=a and not enemy
+  box(246,654,228,70,15,not now and (a and 2 or 1) or nil,14)
+  U.sign('use',280,689,now and 0 or 15);label(306,689,160,L(a or {'Действие','Action'}),28,'left',now and 0 or 15,true)
+  if a then U.zone(242,652,238,74,'act') else U.shade(250,658,220,62,50,0) end
+  local function shortcut(x,key,s)
+    box(x,728,112,64,15,2,12)
+    U.sign(key,x+24,760);label(x+42,760,66,s,20,'center')
+    U.zone(x-2,726,116,72,key)
   end
-  shortcut(246,92,'bag',L{'Вещи','Bag'})
-  if a then shortcut(344,130,'act',L(a))
-  elseif not peace and t~='hit' then shortcut(344,130,'hit',L{'Нож','Knife'})
-  else shortcut(344,130,'menu',L{'Меню','Menu'}) end
+  shortcut(246,'bag',L{'Вещи','Bag'})
+  if not peace and t~='hit' then shortcut(362,'hit',L{'Нож','Knife'}) else shortcut(362,'menu',L{'Меню','Menu'}) end
 end
 local function play(what)
   note = nil
@@ -662,10 +676,10 @@ function D.map()
   local cx,cy=point(R.me())
   local z=near and 19 or 11
   if cx then U.dot(cx,cy,z+4);U.dot(cx,cy,z+1,0);U.arrow(cx,cy,R.p.d,z-3) end
-  for j,q in ipairs({{'loot','Тайник','Loot'},{'person','Люди','People'},{'use','Дело','Use'},{'stairs','Улица','Street'},{'exit','Выход','Exit'}}) do
+  for j,q in ipairs({{'loot',{'Тайник','Loot'}},{'person',{'Люди','People'}},{'use',{'Дело','Use'}},{'stairs',{'Улица','Street'}},{'exit',{'Выход','Exit'}}}) do
     local x=22+(j-1)*94
     marker(q[1],x,612,10)
-    label(x+16,612,74,L{q[2],q[3]},18,'left')
+    label(x+16,612,74,L(q[2]),18,'left')
   end
   box(8,640,464,150,15,2,16)
   U.poly({34,656,45,667,34,678,23,667});U.dot(34,667,4,0)
@@ -681,14 +695,13 @@ for i, k in ipairs { 'knife', 'pistol', 'double', 'pump', 'rifle', 'axe', 'mache
 local function icon(id, x, y, small, color) -- 64 or 32 dots; a weapon is 80 x 28
   local k = ARM[id]
   if k and small then return U.sign('fire', x + 16, y + 16, color) end
-  if k then U.icon(x, y, { x = k % 5 * 96 + 8, y = 488 + k // 5 * 28, w = 80, h = 28 }, color); return end
+  if k then U.icon(x, y, { x = k % 5 * 96 + 8, y = 416 + k // 5 * 28, w = 80, h = 28 }, color); return end
   k = ICON[id]
-  if small then U.icon(x, y, { x = k % 16 * 32, y = 256 + k // 16 * 32, w = 32, h = 32 }, color) else U.icon(x, y, { x = k % 8 * 64, y = k // 8 * 64, w = 64, h = 64 }, color) end
+  if small then U.icon(x, y, { x = k % 15 * 32, y = 320 + k // 15 * 32, w = 32, h = 32 }, color) else U.icon(x, y, { x = k % 7 * 64, y = k // 7 * 64, w = 64, h = 64 }, color) end
 end
 function profile(id, x, y, color) -- 224 x 56
   local k = ARM[id]
-  local n = k < 5 and k or k - 5
-  U.icon(x, y, { x = n % 2 * 256, y = (k < 5 and 320 or 600) + n // 2 * 56, w = 224, h = 56 }, color)
+  U.image(V.icons('arms'), x, y, { x = k % 2 * 240, y = k // 2 * 56, w = 224, h = 56 }, nil, nil, U.ink(color) == 0 or nil)
 end
 local function describe(s) -- one slot of the backpack
   if G.GUNS[s[1]] and not G.GUNS[s[1]].ammo then return L(G.name(s[1])), '' end
@@ -786,7 +799,7 @@ end
 function D.menu()
   head(L { 'Меню', 'Menu' }, L { 'Назад', 'Back' })
   local t = { { { 'Герой', 'The hero' }, 'hero' }, { { 'Дневник', 'Diary' }, 'diary' }, { { 'Карта линии', 'Map of the line' }, 'line' }, { { 'Настройки', 'Settings' }, 'settings' }, { { 'Как играть', 'How to play' }, 'help' }, { { 'В главное меню', 'To the main menu' }, 'title' }, { { 'Выйти из игры', 'Quit' }, 'quit' } }
-  if S.dev then table.insert(t, 1, { { 'Дев: что ещё можно', 'Dev: what else' }, 'dev' }) end
+  if S.dev then table.insert(t, 1, { { 'Осмотр: что ещё можно', 'Look around: what else' }, 'dev' }) end
   local step = math.min(88, 720 // #t)
   for i, e in ipairs(t) do
     local y = 74 + (i - 1) * step
@@ -800,14 +813,14 @@ function C.menu(k) if k == 'title' then save(); stack = {}; go('title') elseif k
 
 -- ---- the look-around mode: switches and jumps ----
 function D.dev()
-  head(L { 'Дев-режим', 'Dev mode' }, L { 'Назад', 'Back' })
+  head(L { 'Режим осмотра', 'Look-around mode' }, L { 'Назад', 'Back' })
   switch(76, L { 'Бессмертие', 'Cannot be hurt' }, L { 'Удары не отнимают здоровье', 'Blows take no health' }, S.fl.god, 'god')
   button(8, 182, 232, 84, L { 'Пополнить всё', 'Refill everything' }, 'fill', nil, nil, 23); button(240, 182, 232, 84, L(S.raid and { 'Сразу домой', 'Straight home' } or { 'Прожить день', 'Let a day pass' }), 'day', nil, nil, 23)
   button(8, 270, 232, 84, L { 'База пустая', 'Base: nothing built' }, 'level', nil, 0, 23); button(240, 270, 232, 84, L { 'База построена', 'Base: all built' }, 'level', nil, 3, 23)
   button(8, 358, 232, 84, L { 'Настроение 10', 'Morale 10' }, 'mood', nil, 10, 23); button(240, 358, 232, 84, L { 'Настроение 90', 'Morale 90' }, 'mood', nil, 90, 23)
   button(8, 446, 464, 84, L { 'Открыть карту станции', 'Show the whole plan' }, 'plan', not S.raid and 'off' or nil, nil, 23)
   button(8, 534, 232, 84, L { 'Комикс: начало', 'Comic: the start' }, 'comic', nil, 1, 20); button(240, 534, 232, 84, L { 'Комикс: ворота', 'Comic: the gates' }, 'comic', nil, 2, 20)
-  for i, k in ipairs { 'line', 'home', 'quiet' } do button(8 + (i - 1) * 155, 622, 154, 84, L { 'Конец ', 'End ' } .. i, 'end', nil, k, 20) end
+  for i, k in ipairs { 'line', 'home', 'quiet' } do button(8 + (i - 1) * 155, 622, 154, 84, L { 'Конец {n}', 'End {n}', p = { n = i } }, 'end', nil, k, 20) end
   text(16, 716, 448, 76, note or L { 'Патроны и аптечки не кончаются. Все станции открыты на карте линии.', 'Ammunition and kits never run out. Every station is open on the map of the line.' }, 20, 'center', 'middle')
 end
 function C.dev(k, a)
@@ -829,7 +842,7 @@ function D.hero()
   U.image(V.picture(hero_face()), 8, 76, { x = 0, y = 0, w = 192, h = 208 }); box(8, 76, 192, 208, 15, 3)
   label(212, 94, 256, L((G.PAST[h.past] or { { '', '' } })[1]), 26, 'left', 15, true)
   label(212, 126, 150, L { 'Здоровье', 'Health' }, 20); label(362, 126, 106, h.hp .. '/' .. G.maxhp(), 20, 'right', 15, true); U.bar(212, 140, 256, 22, h.hp, G.maxhp())
-  text(212, 170, 260, 114, L { 'О тебе говорят: ', 'They say you are: ' } .. G.portrait(), 20)
+  text(212, 170, 260, 114, L { 'О тебе говорят: {x}', 'They say you are: {x}', p = { x = G.portrait() } }, 20)
   for i, k in ipairs(G.SKILLS) do
     local y = 290 + (i - 1) * 68
     box(8, y, 464, 65, 15, 2, 10)
@@ -906,7 +919,7 @@ local function resources(y)
 end
 function D.base()
   local b = S.base
-  topbar(L({'Библиотечная · {n} д.', 'Bibliotechnaya · {n} d'}, {n=S.day}),L{'Дел ','Jobs '}..b.time)
+  topbar(L({'Библиотечная · {n} д.', 'Bibliotechnaya · {n} d'}, {n=S.day}),L{'Дел {n}','Jobs {n}',p={n=b.time}})
   resources(78)
   U.image(B.picture(), 0, 104, { x = 0, y = 0, w = 480, h = 476 }); box(0, 100, 480, 2); box(0, 580, 480, 2)
   for _, k in ipairs(B.MODS) do
@@ -927,8 +940,8 @@ function D.base()
   end
   box(4, 512, 176, 66, 0); button(4, 512, 176, 66, L { 'Пройтись', 'Walk around' }, 'walk', nil, nil, 23)
   label(14, 601, 106, L { 'Настроение', 'Morale' }, 20, 'left')
-  U.bar(124, 591, 118, 20, b.mood, 100); if b.low then box(250, 588, 26, 26, 15, nil, 6); label(250, 601, 26, '!', 20, 'center', 0, true) end
-  label(282, 601, 186, L({ 'Люди {n} · Силы {h}', 'People {n} · Health {h}' }, { n = B.mouths(), h = S.hero.hp }), 20, 'right')
+  U.bar(124, 591, 98, 20, b.mood, 100); if b.low then box(228, 588, 26, 26, 15, nil, 6); label(228, 601, 26, '!', 20, 'center', 0, true) end
+  label(258, 601, 212, L({ 'Люди {n} · Силы {h}', 'People {n} · Health {h}' }, { n = B.mouths(), h = S.hero.hp }), 20, 'right')
   button(4, 620, 158, 80, L { 'Люди', 'People' }, 'folk'); button(161, 620, 158, 80, L { 'Склад', 'Store' }, 'pack'); button(318, 620, 158, 80, L { 'Герой', 'Hero' }, 'hero')
   button(4, 702, 190, 92, L { 'Отдых', 'Rest' }, 'rest'); button(192, 702, 284, 92, L { 'На вылазку', 'Go out' }, 'line', 'dark')
 end
@@ -957,7 +970,7 @@ function D.mod()
   else
     button(8, 504, 464, 72, nil, 'build', can and 'dark' or 'off')
     label(24, 527, 432, L { 'Построить', 'Build' }, 26, 'center', can and 0 or 15, true)
-    label(24, 556, 432, costs(c) .. (can and '' or b.time < 1 and L { '. Дела на сегодня кончились', '. No jobs left today' } or L({ '. Есть: {p} и {e}', '. You have: {p} and {e}' }, { p = b.parts, e = b.elec })), 18, 'center', can and 0 or 15)
+    label(24, 556, 432, can and costs(c) or L(b.time < 1 and { '{c}. Дела на сегодня кончились', '{c}. No jobs left today' } or { '{c}. Есть: {p} и {e}', '{c}. You have: {p} and {e}' }, { c = costs(c), p = b.parts, e = b.elec }), 18, 'center', can and 0 or 15)
   end
   local w = B.worker(k)
   label(16, 594, 100, L { 'Состояние', 'Condition' }, 18); U.bar(118, 584, 120, 20, m[2], 100)
@@ -971,7 +984,7 @@ function D.mod()
   elseif k == 'library' then button(4, 682, 472, 66, L { 'Книги на полке', 'Books on the shelf' }, 'books')
   else text(16, 684, 448, 60, L(B.MOD[k][2]), 20, 'center', 'middle') end
   if note then text(12, 749, 456, 50, note, 18, 'center', 'middle'); return end
-  label(16, 772, 448, L { 'Работает: ', 'Working: ' } .. (w and L(B.name(w)) or L { 'никто', 'nobody' }), 20, 'center')
+  label(16, 772, 448, L { 'Работает: {x}', 'Working: {x}', p = { x = w and B.name(w) or { 'никто', 'nobody' } } }, 20, 'center')
 end
 function C.mod(k, a)
   note = nil
@@ -1055,9 +1068,9 @@ function D.pack()
   for i = 1, n do
     local q, y = (page - 1) * n + i, 104 + (i - 1) * 50
     local id = t[q]
-    if id then local gun = S.base.guns[id]; box(8, y, 228, 46, 15, 2, 6); icon(gun and 'gun' or id, 13, y + 7, true); label(50, y + 23, 128, L(G.short(gun and gun[1] or id)), 20); label(176, y + 23, 54, gun and math.floor(gun[2]) .. '' or tostring(G.stock(id)), 20, 'right', 15, true); U.zone(8, y, 228, 50, 'take', id) end
+    if id then local gun = S.base.guns[id]; box(8, y, 228, 46, 15, 2, 6); icon(gun and 'gun' or id, 13, y + 7, true); label(50, y + 23, 140, L(G.short(gun and gun[1] or id)), 20); label(190, y + 23, 40, gun and math.floor(gun[2]) .. '' or tostring(G.stock(id)), 20, 'right', 15, true); U.zone(8, y, 228, 50, 'take', id) end
     local s = h.bag[q]
-    if s then box(244, y, 228, 46, 15, 2, 6); local _, b = describe(s); icon(G.GUNS[s[1]] and 'gun' or s[1], 249, y + 7, true); label(286, y + 23, 116, L(G.short(s[1])), 20); label(398, y + 23, 66, G.GUNS[s[1]] and math.floor(s[2]) .. '%' or b, 20, 'right', 15, true); U.zone(244, y, 228, 50, 'put', q) end
+    if s then box(244, y, 228, 46, 15, 2, 6); local _, b = describe(s); icon(G.GUNS[s[1]] and 'gun' or s[1], 249, y + 7, true); label(286, y + 23, 126, L(G.short(s[1])), 20); label(412, y + 23, 52, G.GUNS[s[1]] and math.floor(s[2]) .. '%' or b, 20, 'right', 15, true); U.zone(244, y, 228, 50, 'put', q) end
   end
   if pages > 1 then button(300, 654, 172, 56, L { 'Листать', 'More' } .. ' ' .. page .. '/' .. pages, 'more', nil, nil, 20) end
   label(12, 682, 280, L { 'Нажми, чтобы переложить', 'Press to move a thing' }, 20)
@@ -1105,7 +1118,7 @@ end
 function T.focus() return sel or (T.goal())[1] end
 function D.line()
   head(L{'Линия 17','Line 17'},L{'Назад','Back'})
-  U.image(V.picture('districts'),0,62,{x=0,y=0,w=480,h=464})
+  U.image(V.picture('districts'),0,62,{x=0,y=0,w=480,h=464},nil,nil,U.light or nil)
   local goal,why=T.goal()
   local is={}
   for _,id in ipairs(goal) do is[id]=true end
@@ -1137,12 +1150,12 @@ function D.line()
     local side=x==32 or x==448
     local left=x==448 or x==262 and id~='zarechnaya'
     local station=L(G.NAMES[id])
-    local w=math.min(x==448 and 146 or 170,U.width(station,20,true)+16)
-    local gap=active and 26 or 20
+    local w=math.min(x==448 and 154 or 170,U.width(station,20,true)+16)
+    local gap=active and 26 or w>150 and x==448 and 16 or 20
     local tx=left and x-gap-w or x+gap
     if on or active then box(tx,y-15,w,30,active and 15 or 0,nil,8);if not active then box(tx,y-15,w,30,15,1,8) end
     else box(tx,y-12,w,24,0) end
-    label(tx+8,y,w-16,station,20,'center',active and 0 or 15,on or active)
+    label(tx+4,y,w-8,station,20,'center',active and 0 or 15,on or active)
     local z=active and 20 or 14 -- a rhombus: full when all is done there, empty while there is work, small when closed
     if not on and not active then z=9 end
     U.poly({x,y-z-4,x+z+4,y,x,y+z+4,x-z-4,y},0);U.poly({x,y-z,x+z,y,x,y+z,x-z,y})
@@ -1163,7 +1176,7 @@ function D.line()
   local name=L(G.NAMES[focus])
   local w=U.width(name,28,true)+34
   U.poly({0,642,w,642,w+22,680,0,680},0);label(14,662,w-20,name,28,'left',15,true)
-  box(330,529,150,58,0);label(342,543,60,L{'Угроза','Danger'},18,'left')
+  box(330,529,150,58,0);label(342,543,130,L{'Угроза','Danger'},18,'left')
   for i=1,5 do local v=342+(i-1)*26;box(v,556,20,14,15,i>DANGER[focus] and 1 or nil) end
   local seen=S.share and S.share[focus]
   if seen then box(318,587,162,30,0);label(326,601,146,L({'Осмотр {n}%','Seen {n}%'},{n=seen}),20,'right',15,true) end
@@ -1219,14 +1232,14 @@ function D.trade()
     if id then
       local y, k = 108 + (i - 1) * 72, ONE[id] or 1
       local gun = G.GUNS[id]
-      box(8, y, 464, 68, 15, 1, 8); icon(gun and 'gun' or id, 14, y + 18, true); label(52, y + 22, 176, L(G.name(id)) .. (k > 1 and ' ×' .. k or ''), 23, 'left', 15, true); label(52, y + 50, 176, gun and gun.ammo and L({ 'состояние {n}', 'condition {n}' }, { n = 50 + 5 * S.hero.shoot }) or gun and L { 'без патронов', 'needs no rounds' } or L { 'есть: ', 'have: ' } .. mine(id), 18)
+      box(8, y, 464, 68, 15, 1, 8); icon(gun and 'gun' or id, 14, y + 18, true); label(52, y + 22, 176, L(G.name(id)) .. (k > 1 and ' ×' .. k or ''), 23, 'left', 15, true); label(52, y + 50, 176, gun and gun.ammo and L({ 'состояние {n}', 'condition {n}' }, { n = 50 + 5 * S.hero.shoot }) or gun and L { 'без патронов', 'needs no rounds' } or L { 'есть: {n}', 'have: {n}', p = { n = mine(id) } }, 18)
       local buy, sell = G.price(id, true) * k, G.price(id) * k
-      button(228, y, 124, 68, L { 'Купить ', 'Buy ' } .. buy, 'buy', mine('token') < buy and 'off' or 'dark', id, 20)
-      if not gun then button(352, y, 120, 68, L { 'Сдать ', 'Sell ' } .. sell, 'sell', (mine(id) < k or sell < 1) and 'off' or nil, id, 20) end
+      button(228, y, 124, 68, L { 'Купить {n}', 'Buy {n}', p = { n = buy } }, 'buy', mine('token') < buy and 'off' or 'dark', id, 20)
+      if not gun then button(352, y, 120, 68, L { 'Сдать {n}', 'Sell {n}', p = { n = sell } }, 'sell', (mine(id) < k or sell < 1) and 'off' or nil, id, 20) end
     end
   end
   if note then label(16, 698, 448, note, 20, 'center') end
-  button(120, 712, 240, 80, L { 'Листать ', 'More ' } .. page .. '/' .. pages, 'more')
+  button(120, 712, 240, 80, L { 'Листать {a}/{b}', 'More {a}/{b}', p = { a = page, b = pages } }, 'more')
 end
 function C.trade(k, id)
   note = nil
@@ -1253,7 +1266,7 @@ function D.epilogue()
   local n = 4
   local pages = (#t + n - 1) // n + 1
   page = math.min(page, pages)
-  head(L { 'Конец: ', 'The end: ' } .. L(T.END_NAME[S.ending]))
+  head(L { 'Конец: {x}', 'The end: {x}', p = { x = T.END_NAME[S.ending] } })
   if page < pages then
     local s = {}
     for i = (page - 1) * n + 1, math.min(#t, page * n) do s[#s + 1] = t[i] end
@@ -1279,17 +1292,24 @@ function on_load(c)
   local st = c.state
   if type(st.opts) ~= 'table' then st.opts = { books = true, big = false, fx = true } end
   U.light = st.opts.light == true
-  if not st.lang then local l = tostring(c.i18n and c.i18n.locale or 'ru'):sub(1, 2); st.lang = (l == 'ru' or l == 'uk' or l == 'be' or l == 'kk') and 1 or 2 end
-  G.lang = st.lang
+  local lang = ({ 'ru', 'en' })[st.lang] or st.lang -- a number up to 0.15
+  if type(lang) ~= 'string' then lang = X.guess(c.i18n and c.i18n.locale) end
+  st.lang = X.set(c, lang)
   st.run = nil -- the save of the 0.4 demo
   S = type(st.g) == 'table' and st.g.v == G.VERSION and st.g or nil
   if S then G.bind(S) else st.g = nil end
   stack = {}
+  if c.input.keys.ok and not c.input.pointer and T.HELP[1] ~= T.KEYS then table.insert(T.HELP, 1, T.KEYS) end
   load_books()
-  V.icons() -- a layer cannot be filled while a frame is drawn
+  V.icons(); V.icons('arms') -- a layer cannot be filled while a frame is drawn
   go('title')
 end
-function on_draw(c, canvas) if c.budget then c.budget:extend() end; V.tidy(); U.begin(canvas); D[screen]() end
+local where, frame -- a reader with arrows and OK: the screen the frame stands on; whether it is shown on a trip, where the arrows walk
+function on_draw(c, canvas) if c.budget then c.budget:extend() end; V.tidy(); U.begin(canvas)
+  if where ~= screen then where, U.focus = screen, nil; if screen ~= 'raid' then frame = false end end
+  D[screen]()
+  if c.input.keys.ok and (screen ~= 'raid' or frame) and (not c.input.pointer or U.focus) then U.frame() end
+end
 local HOME = { title = true, raid = true, base = true, dead = true, epilogue = true, comic = true, talk = true, perk = true, report = true }
 function on_input(c, ev)
   if ev.phase ~= 'up' then return true end
@@ -1306,7 +1326,14 @@ function on_input(c, ev)
   elseif ev.type == 'key' then
     k = ev.key
     if k == 'back' and screen == 'title' then return false end
-    if screen == 'raid' then if k == 'ok' then k = 'act' elseif k == 'back' then k = 'menu' elseif not c.input.keys.left then k = k == 'up' and 'left' or k == 'down' and 'right' or k end
+    if c.input.keys.ok and (screen ~= 'raid' or frame) then
+      if k == 'ok' then local b = U.hot[U.pick() or 0]; k, a = b and b[5], b and b[6]; frame = false
+      elseif k == 'back' then if screen == 'raid' then frame = false; c:invalidate(); return true elseif screen == 'base' then k = 'menu' end
+      else U.step(k); c:invalidate(); return true end
+    elseif c.input.keys.ok then
+      if k == 'back' then frame, U.focus = true, { 360, 690 }; c:invalidate(); return true end
+      if k == 'ok' then local t = not R.peace() and R.trigger() or nil; k = (R.aim() or not R.act()) and t or R.act() and 'act' or nil end
+    elseif screen == 'raid' then if k == 'ok' then k = 'act' elseif k == 'back' then k = 'menu' elseif not c.input.keys.left then k = k == 'up' and 'left' or k == 'down' and 'right' or k end
     elseif k == 'back' and screen == 'base' then k = 'menu' elseif k == 'ok' then k = 'next' end
   end
   if not k then return true end

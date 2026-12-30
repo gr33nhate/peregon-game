@@ -7,6 +7,42 @@ local function bad(s) H.problems[#H.problems + 1] = s end
 local function int(v, what) if math.type(v) ~= 'integer' then bad(what .. ' is not an integer: ' .. tostring(v)); return math.floor(tonumber(v) or 0) end return v end
 
 local Font = {}; Font.__index = Font
+-- signs of Chinese and Japanese: a line may end after any of them, except by the rules of "Text box" in the docs
+local NOT_FIRST, NOT_LAST = {}, {}
+for _, c in utf8.codes(',.:;!?)]}、。，．：；！？」』”’）】》〉〕］｝〗〙〛ー々') do NOT_FIRST[c] = true end
+for _, c in utf8.codes('([{"‘“「『（【《〈〔〖〘〚［｛') do NOT_LAST[c] = true end
+local function wrap_cjk(font, para, w) -- -> { { text, the byte it ends at }, ... }
+  local cs, at = {}, {}
+  for p, c in utf8.codes(para) do cs[#cs + 1] = c; at[#at + 1] = p end
+  at[#at + 1] = #para + 1
+  local function can(i) -- a break between the signs i - 1 and i
+    local a, b = cs[i - 1], cs[i]
+    return (a == 32 or a >= 0x2E80 or b >= 0x2E80) and b ~= 32
+  end
+  local out, first = {}, 1
+  while first <= #cs do
+    while cs[first] == 32 do first = first + 1 end
+    if first > #cs then break end
+    local last, i = nil, first + 1
+    while i <= #cs + 1 do
+      if font:measure((para:sub(at[first], at[i] - 1):gsub(' +$', ''))) > w then break end
+      if i == #cs + 1 or can(i) then last = i end
+      i = i + 1
+    end
+    if not last then bad('a word wider than its box: ' .. para); last = math.max(first + 1, i - 1) end
+    if last <= #cs then
+      local k = last
+      for _ = 0, 8 do
+        if k <= first then break end
+        if can(k) and not NOT_FIRST[cs[k]] and not NOT_LAST[cs[k - 1]] then last = k; break end
+        k = k - 1
+      end
+    end
+    out[#out + 1] = { (para:sub(at[first], at[last] - 1):gsub(' +$', '')), at[last] - 1 }
+    first = last
+  end
+  return out
+end
 function Font:measure(s, o) return s == '' and 0 or py.measure(self.px, s) + (o and o.bold and 1 or 0) end
 function Font:lines(s, w, o)
   local out, bold = {}, o and o.bold and 1 or 0
@@ -16,6 +52,9 @@ function Font:lines(s, w, o)
     local e = s:find('\n', pos, true) or #s + 1
     local para = s:sub(pos, e - 1)
     if o.wrap == 'none' or para == '' then out[#out + 1] = { para, e }
+    elseif para:find('[\xE2-\xEF][\xBA-\xBF\x80-\xBF][\x80-\xBF]') and para:find('[\xE3-\xEF]') then
+      local L = wrap_cjk(self, para, w)
+      for i, l in ipairs(L) do out[#out + 1] = { l[1], i == #L and e or pos + l[2] - 1 } end
     else
       local cur, cur_end, at = nil, 0, 1
       while true do
@@ -85,23 +124,28 @@ end
 
 local keys = { up = true, down = true, back = true }
 local ctx = { state = {}, api = { major = 2, minor = 42 }, capabilities = { reader = true, pattern = true }, screen = { width = WIDTH, height = HEIGHT, gray_levels = 2 } }
-ctx.input = { keys = keys }
+ctx.input = { keys = keys, pointer = true }
 ctx.fonts = {}
 function ctx.fonts:size(px, sample)
-  int(px, 'font size')
+  if int(px, 'font size') < 8 or px > 96 then bad('font size ' .. px) end
   local k = px .. '|' .. tostring(sample)
   if not H.fonts[k] then H.fonts[k] = true; H.font_n = H.font_n + 1; if H.font_n > 32 then bad('more than 32 fonts') end end
   return setmetatable({ px = px, line_height = px * 13 // 10, ascent = px }, Font)
 end
 ctx.layers = {}
 function ctx.layers:create(w, h)
+  local most = math.max(WIDTH, HEIGHT, 800) -- section 11; both readers are 480 x 800, the smaller screens of the tests are not real
+  if int(w, 'layer w') < 1 or w > most or int(h, 'layer h') < 1 or h > most then bad('a layer of ' .. w .. ' x ' .. h); return nil, 'invalid_argument' end
+  if w > WIDTH and WIDTH >= 480 then bad('a layer wider than the screen: the preview of Studio spoils what is to the right of it') end
   H.layers = H.layers + 1
   if H.layers > 4 then return nil, 'limit_exceeded' end
   local L = { id = py.layer(w, h), width = w, height = h }
   function L:set_bits(b, y)
     if in_draw then return nil, 'busy' end
     if type(b) ~= 'string' or #b == 0 or #b % ((w + 7) // 8) ~= 0 then return nil, 'invalid_argument' end
-    py.set_bits(L.id, b, y or 0); return true
+    y = y or 0
+    if math.type(y) ~= 'integer' or y < 0 or y + #b // ((w + 7) // 8) > h then return nil, 'invalid_argument' end
+    py.set_bits(L.id, b, y); return true
   end
   return L
 end
@@ -114,7 +158,7 @@ function ctx.package:open_text(name, o)
   if not size then return nil, 'not_found' end
   if size > 1048576 then return nil, 'limit_exceeded' end
   local r, at = {}, 0
-  function r:seek(n) at = int(n, 'seek'); return true end
+  function r:seek(n) if n < 0 or n > size then return nil, 'invalid_argument' end; at = int(n, 'seek'); return true end
   function r:read_line()
     local s = py.line(name, at)
     if not s then return nil end

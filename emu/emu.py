@@ -10,12 +10,16 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 FACES = ['/System/Library/Fonts/Supplemental/Arial.ttf', '/Library/Fonts/Arial.ttf']
 
 
+CJK = ['/System/Library/Fonts/Hiragino Sans GB.ttc', '/System/Library/Fonts/Supplemental/Arial Unicode.ttf']  # stands for the system font of the reader, only on this computer
+
+
 @lru_cache(None)
-def face(px): return ImageFont.truetype(next(f for f in FACES if pathlib.Path(f).exists()), px)
+def face(px, cjk=False): return ImageFont.truetype(next(f for f in (CJK if cjk else FACES) if pathlib.Path(f).exists()), px)
+def has_cjk(s): return any(c >= '\u2e80' for c in s)
 
 
 @lru_cache(4096)
-def measure(px, s, wide): return int(np.ceil(face(px).getlength(s) * wide))
+def measure(px, s, wide): return int(np.ceil(face(px, has_cjk(s)).getlength(s) * wide))
 
 
 class Py:
@@ -50,7 +54,7 @@ BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]])
 
 
 class Emu:
-    def __init__(self, state=None, size=(480, 800), wide=1., keys=None, pkg=ROOT / 'build/pkg', disk=None, books=None, seed=1, locale='ru', heap=2 << 20):
+    def __init__(self, state=None, size=(480, 800), wide=1., keys=None, pkg=ROOT / 'build/pkg', disk=None, books=None, seed=1, locale='ru', heap=2 << 20, touch=True):
         self.pkg, self.wide, self.size, self.saved = pkg, wide, size, None
         self.disk = {} if disk is None else disk; self.images, self.next, self.files = {}, 1, {}
         self.listed = {d['name'] for d in json.loads((pkg / 'manifest.json').read_text())['data_files']}
@@ -58,8 +62,8 @@ class Emu:
         api = Py(self)
         table = self.lua.table_from({k.encode(): getattr(api, k) for k in dir(Py) if k[0] != '_'})
         self.H = self.lua.execute((ROOT / 'emu/host.lua').read_bytes(), table, *size)
-        if keys: 
-            for k in keys: self.H[b'keys'][k.encode()] = True
+        self.touch = touch; self.H[b'ctx'][b'input'][b'pointer'] = touch
+        for k in keys or (() if touch else ('left', 'right', 'ok')): self.H[b'keys'][k.encode()] = True
         self.H[b'seed'] = seed; self.H[b'ctx'][b'i18n'][b'locale'] = locale.encode()
         self.load_cost = self.H[b'start'](self.table(json.loads(state)) if state else None, self.table(books) if books else books)
         self.costs, self.draw_costs, self.commands = [], [], 0
@@ -92,9 +96,30 @@ class Emu:
     def g(self): return self.H[b'ctx'][b'state'][b'g']
     def do(self, code, *a): return self.lua.execute(b'local env, H, a, b = ...; local require, ctx = env.require, H.ctx; ' + code.encode(), self.H[b'env'], self.H, *a)
     def zones(self): self.ops(); return [(v[5].decode(), v[6], (v[1] + v[3] / 2, v[2] + v[4] / 2)) for v in self.H[b'env'][b'require'](b'ui')[b'hot'].values()]
+    def by_keys(self, cmd, arg):  # a reader without touch: walks with the arrows, or moves the frame to the button and presses OK
+        if cmd == 'back': return self.key('back')
+        here = {q[0] for q in self.zones()}
+        if 'up' in here and 'left' in here:
+            if cmd in ('left', 'right', 'up', 'down'): return self.key(cmd)
+            self.key('back')
+        self.ops(); way = self.do('''local U = require('ui'); local was, from = U.focus, U.pick()
+            local function good(i) local q = U.hot[i]; return q[5] == a and (b == nil or q[6] == b) end
+            local seen, list = { [from] = '' }, { from }
+            for _, i in ipairs(list) do
+              if good(i) then U.focus = was; return seen[i] end
+              for _, k in ipairs { 'up', 'down', 'left', 'right' } do
+                local q = U.hot[i]; U.focus = { q[1] + q[3] / 2, q[2] + q[4] / 2 }; U.step(k); local n = U.pick()
+                if not seen[n] then seen[n] = seen[i] .. k .. ' '; list[#list + 1] = n end
+              end
+            end
+            U.focus = was''', cmd.encode(), arg.encode() if isinstance(arg, str) else arg)
+        if way is None: raise AssertionError(f'the arrows do not lead to {cmd} {arg}')
+        for k in way.decode().split(): self.key(k); self.ops()
+        self.key('ok')
     def press(self, cmd, arg=None):  # presses a button that is on the screen; what cannot be seen cannot be pressed
         z = [q for q in self.zones() if q[0] == cmd and (arg is None or q[1] == (arg.encode() if isinstance(arg, str) else arg))]
         if not z: raise AssertionError(f'no button {cmd} {arg}: ' + ' '.join(sorted({q[0] for q in self.zones()})))
+        if not self.touch: return self.by_keys(cmd, arg)
         u = self.H[b'env'][b'require'](b'ui'); x, y = z[0][2]; self.tap(int(x * u[b'scale'] + u[b'ox']), int(y * u[b'scale'] + u[b'oy']))
     def shot(self):
         im = Image.new('L', self.size, 255); d = ImageDraw.Draw(im); d.fontmode = '1'
@@ -112,7 +137,7 @@ class Emu:
             elif k == b'polygon': d.polygon(o[2:], fill=ink(o[1]))
             elif k == b'text':
                 _, x, y, px, c, bold, s = o
-                for i in range(1 + bold): d.text((x + i, y + px * 13 // 20 + round(px * .36)), s.decode(), fill=ink(c), font=face(px), anchor='ls')
+                for i in range(1 + bold): d.text((x + i, y + px * 13 // 20 + round(px * .36)), s.decode(), fill=ink(c), font=face(px, has_cjk(s.decode())), anchor='ls')
             elif k == b'pattern':  # what exactly the screen of the reader looks like is not known: a plain ordered one here
                 _, x, y, w, h, kind, dens, c = o; yy, xx = np.mgrid[y:y + h, x:x + w]
                 on = (BAYER[yy % 4, xx % 4] * 100 < dens * 16) if kind == b'dot' else ((xx + yy) % 8 * 100 < dens * 8)

@@ -68,9 +68,9 @@ function L.look(k, i)
   if has and k == 'library' and i == 3 then o[1] = { t = { 'Посидеть', 'Sit for a while' }, c = function() return G.S.fl.sat ~= G.S.day end, f = function() G.S.fl.sat = G.S.day; G.rested(); G.say { 'Полчаса с книгой. До завтра всё даётся легче', 'Half an hour with a book. Everything is easier until tomorrow' } end } end
   if not has and c then o[1] = { t = L.price(c), c = function() return G.S.base.time > 0 and B.can(c) end, f = function() B.build(k, i); L.ready() end, to = function() return L.look(k, i) end } end
   o[#o + 1] = { t = { 'Дальше', 'Go on' } }
-  return { t = has and { q[1][1] .. '. ' .. q[2][1] .. '.', q[1][2] .. '. ' .. q[2][2] .. '.' } or { 'На полу мелом обведено место. Можно построить: «' .. q[1][1] .. '». ' .. q[2][1] .. '.', 'A place is outlined in chalk on the floor. You can build: "' .. q[1][2] .. '". ' .. q[2][2] .. '.' }, o = o }
+  return { t = has and { '{a}. {b}.', '{a}. {b}.', p = { a = q[1], b = q[2] } } or { 'На полу мелом обведено место. Можно построить: «{a}». {b}.', 'A place is outlined in chalk on the floor. You can build: "{a}". {b}.', p = { a = q[1], b = q[2] } }, o = o }
 end
-function L.price(c) return { 'Построить: дет. ' .. c.parts .. ', эл. ' .. c.elec, 'Build: parts ' .. c.parts .. ', elec ' .. c.elec } end
+function L.price(c) return { 'Построить: дет. {p}, эл. {e}', 'Build: parts {p}, elec {e}', p = { p = c.parts, e = c.elec } } end
 function L.ready(m) -- before the walk: things and people are put where they are now
   m = m or P.m
   for c, q in pairs(THING) do local on = B.has(q[1], q[2]); ents[c].prop = on and 'it_' .. q[1] .. q[2] or 'it_none'; ents[c].label = on and { 'Осмотреть', 'Look' } or { 'Построить', 'Build' } end

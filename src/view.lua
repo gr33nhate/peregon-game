@@ -49,7 +49,7 @@ function V.open(c)
   ctx, layer, small, cache, order, held, fresh, least = c, nil, nil, {}, {}, 0, 0, 0
   -- is there much more than the promised 2 MB? Then rubbish may wait longer, and steps are quicker
   slack = pcall(function() local t = {}; for i = 1, 30 do t[i] = ('\0'):rep(50000) end end) and 600000 or 160000
-  LIMIT = slack > 160000 and 270000 or 120000
+  LIMIT = slack > 160000 and 270000 or 90000
   ctx.gc:collect()
 end
 function V.load(name)
@@ -551,10 +551,12 @@ function V.gallery(list) -- portraits side by side, three in a row, each 160 x 2
   end
   return small
 end
-local icons
-function V.icons() -- weapons and things seen from the side: one sheet
+local sheets = {}
+function V.icons(name) -- 'sheet': things and letters, 'arms': weapons from the side
+  name = name or 'sheet'
+  local icons = sheets[name]
   if not icons then -- the sheet is big: it goes to the layer line by line and is not kept in the memory of Lua
-    local m = index['sheet']
+    local m = index[name]
     icons = assert(ctx.layers:create(m[3] * 8, m[4]))
     local r = assert(ctx.package:open_text(m[1], { max_line_bytes = 65536 }))
     assert(r:seek(m[2]))
@@ -568,6 +570,7 @@ function V.icons() -- weapons and things seen from the side: one sheet
       rest, y = sub(rest, n * m[3] + 1), y + n
     end
     r:close()
+    sheets[name] = icons
   end
   return icons
 end

@@ -247,15 +247,13 @@ def build():
     faces = {}
     for k, v in art.items():
         if k[:5] == 'face_': faces[k[5:]] = v
-    # one sheet of 512 dots: things (64 and 32), weapons from the side (224 x 56, two in a row), the same small (96 x 28)
-    pad = lambda a, w, h: np.pad(a, ((0, h - a.shape[0]), (0, w - a.shape[1]))); G = list(M.GUNS)
-    side = np.vstack([np.hstack([pad(art['side_' + G[q]], 256, 56) if q < len(G) else np.zeros((56, 256), bool) for q in (r * 2, r * 2 + 1)]) for r in range(3)])
-    sheet = np.vstack([icons.sheet(), side, pad(np.hstack([pad(art['tiny_' + g], 96, 28) for g in G]), 512, 28)])
-    E = list(arsenal.ITEMS)  # the rest of the weapons below: small ones five in a row, then two big ones in a row
-    tiny = np.vstack([pad(np.hstack([pad(art['tiny_' + g], 96, 28) for g in E[r * 5:r * 5 + 5]]), 512, 28) for r in range(3)])
-    big = np.vstack([np.hstack([pad(art['side_' + E[q]], 256, 56) if q < len(E) else np.zeros((56, 256), bool) for q in (r * 2, r * 2 + 1)]) for r in range(8)])
-    sheet = np.vstack([sheet, tiny, big])
-    return out, faces, sheet
+    # two sheets 480 dots wide: the preview of Studio spoils what lies in a layer to the right of the screen, though the docs allow 800 (30.12.2026)
+    # things (64 and 32) and small weapons (96 x 28, five in a row) in one; weapons from the side (240 x 56, two in a row) in the other
+    pad = lambda a, w, h: np.pad(a, ((0, h - a.shape[0]), (0, w - a.shape[1]))); G = list(M.GUNS) + list(arsenal.ITEMS)
+    tiny = np.vstack([pad(np.hstack([pad(art['tiny_' + g], 96, 28) for g in G[r:r + 5]]), 480, 28) for r in range(0, len(G), 5)])
+    arms = np.vstack([pad(np.hstack([pad(art['side_' + g], 240, 56) for g in G[r:r + 2]]), 480, 56) for r in range(0, len(G), 2)])
+    sheet = np.vstack([icons.sheet(), tiny]); assert sheet.shape == (528, 480) and max(arms.shape) <= 800
+    return out, faces, (sheet, arms)
 
 
 if __name__ == '__main__':

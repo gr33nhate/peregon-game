@@ -1,6 +1,7 @@
 -- Drawing helpers on a 480 x 800 sheet scaled to the screen, and buttons: a button drawn is a button that can be pressed.
 local U = { hot = {}, scale = 1, ox = 0, oy = 0 }
 local ctx, g, fonts
+local sample = 'Жя0' -- one sample for every text of a language: a session may open only 32 pairs of size and sample
 local scale = 1
 local floor = math.floor
 -- The look: a dark screen, cards with two cut corners, capitals of our own (art/letters.py). Colours are named by their part:
@@ -27,12 +28,45 @@ function U.begin(canvas)
   if k ~= scale then scale, fonts = k, {} end
   U.scale = scale
   U.ox, U.oy = (w - px(480)) // 2, (h - px(800)) // 2
-  U.hot = {}
+  U.hot, U.main = {}, nil
   g:clear(ink(0))
 end
-local function font(n) -- one sample for every text: a session may open only 32 pairs of size and sample
+-- For a reader with arrow keys and no touch: a frame stands on one of the buttons. U.focus is where it stands, so it stays in its place when a page changes.
+function U.pick() -- the number of the button under the frame
+  local f, best, least = U.focus, nil, nil
+  if #U.hot == 0 then return end
+  if not f then
+    if U.main then return U.main end
+    for i, b in ipairs(U.hot) do if b[5] ~= 'back' then return i end end
+    return 1
+  end
+  for i, b in ipairs(U.hot) do
+    local d = math.abs(b[1] + b[3] / 2 - f[1]) + math.abs(b[2] + b[4] / 2 - f[2])
+    if not least or d < least then best, least = i, d end
+  end
+  return best
+end
+function U.step(k) -- the nearest button that way; when there is none, the next one or the one before
+  local n = U.pick()
+  if not n then return end
+  local h = U.hot[n]
+  local x, y, best, least = h[1] + h[3] / 2, h[2] + h[4] / 2, nil, nil
+  for i, b in ipairs(U.hot) do if i ~= n then
+    local u, v = b[1] + b[3] / 2 - x, b[2] + b[4] / 2 - y
+    if k == 'left' then u, v = -u, v elseif k == 'down' then u, v = v, u elseif k == 'up' then u, v = -v, u end
+    if u > 4 and math.abs(v) <= u * 3 then local d = u + math.abs(v) * 2; if not least or d < least then best, least = i, d end end
+  end end
+  best = best or (n - 1 + ((k == 'right' or k == 'down') and 1 or -1)) % #U.hot + 1
+  h = U.hot[best]; U.focus = { h[1] + h[3] / 2, h[2] + h[4] / 2 }
+end
+function U.frame()
+  local b = U.hot[U.pick() or 0]
+  if b then local x, y, w, h = math.max(0, b[1]), math.max(0, b[2]), b[3], b[4]; w, h = math.min(480 - x, w), math.min(800 - y, h); U.box(x, y, w, h, 0, 9); U.box(x + 2, y + 2, w - 4, h - 4, 15, 5) end
+end
+function U.speak(s) sample, fonts = s, {} end
+local function font(n)
   local f = fonts[n]
-  if not f then f = ctx.fonts:size(px(n), 'Жя0'); fonts[n] = f end
+  if not f then f = ctx.fonts:size(px(n), sample); fonts[n] = f end
   return f
 end
 function U.poly(t, color)
@@ -154,6 +188,12 @@ function U.sign(name,x,y,c)
     for j=-1,1 do stroke(-14,9*j,14,9*j);ring(j==0 and 6 or -6,9*j,5) end
   elseif name=='title' then stroke(-14,-1,0,-13);stroke(0,-13,14,-1);stroke(-10,-3,-10,12);stroke(10,-3,10,12);stroke(-10,12,10,12)
   elseif name=='quit' then frame(-14,-13,15,26);box(x-3,y-7,7,14,bg);stroke(-6,0,15,0);stroke(7,-8,15,0);stroke(7,8,15,0)
+  elseif name=='langs' then ring(0,0,14);stroke(-13,0,13,0);stroke(0,-13,0,13);stroke(0,-13,-7,0);stroke(-7,0,0,13);stroke(0,-13,7,0);stroke(7,0,0,13)
+  elseif name=='light' or name=='theme' then
+    ring(0,0,14);for j=-11,11 do local w=floor(math.sqrt(144-j*j));box(x,y+j,w,1,c) end
+  elseif name=='use' then -- an open hand
+    for j,q in ipairs{{-10,-6},{-4,-12},{2,-14},{8,-10}} do box(x+q[1]-2,y+q[2],4,14-q[2]-4,c) end
+    poly({x-12,y+2,x+10,y+2,x+10,y+9,x+5,y+15,x-6,y+15,x-12,y+9},c);poly({x+8,y+8,x+15,y-2,x+18,y+1,x+10,y+12},c)
   elseif name=='act' then
     frame(-14,-11,28,19);stroke(-6,7,-6,14);stroke(-6,14,2,8);for i=-1,1 do U.dot(x+i*6,y-2,2,c) end
   elseif name=='load' then
@@ -167,7 +207,7 @@ end
 function U.plate(x,y,w,h,dark,off)
   box(x,y,w,h,15,not dark and (off and 1 or 2) or nil,math.min(14,h//4))
 end
-local signs={folk=true,pack=true,hero=true,rest=true,line=true,depart=true,settings=true,help=true,quit=true,back=true,map=true,bag=true,load=true,diary=true}
+local signs={folk=true,pack=true,hero=true,rest=true,line=true,depart=true,settings=true,help=true,quit=true,back=true,langs=true,light=true,theme=true,map=true,bag=true,load=true,diary=true}
 function U.button(x,y,w,h,s,cmd,style,arg,size) -- dark: the main one, filled
   local dark,off=style=='dark',style=='off'
   local color=dark and 0 or 15
@@ -179,7 +219,7 @@ function U.button(x,y,w,h,s,cmd,style,arg,size) -- dark: the main one, filled
     label(x+(has and 52 or 12),cy,w-(has and 64 or 24),s,size or 26,'center',color,true)
   end
   if off then U.shade(x+7,y+7,w-14,h-14,50,0) end
-  if cmd and not off then U.zone(x,y,w,h,cmd,arg) end
+  if cmd and not off then U.zone(x,y,w,h,cmd,arg); if dark then U.main=#U.hot end end
 end
 function U.head(s,back)
   if back then U.sign('back',32,31);U.zone(0,0,72,64,'back') end

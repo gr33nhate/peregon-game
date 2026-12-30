@@ -1,5 +1,5 @@
 -- The state of a game and everything that changes it: the hero, skills, checks, things, the backpack, counters, groups.
--- Every text is a pair { Russian, English }.
+-- Every text is a pair { Russian, English, p = what stands for {names} in it }; other languages are found by the English text: src/lang.lua.
 local G = { VERSION = 5 }
 local S -- the saved table
 local floor, min, max = math.floor, math.min, math.max
@@ -7,7 +7,8 @@ function G.bind(s) S = s; G.S = s; local h = s and s.hero; if h then h.force, h.
 G.lang = 1
 function G.woman() local h = G.S and G.S.hero; return h and h.face and h.face:find('_f', 1, true) ~= nil or false end
 function G.L(t, p)
-  local s = type(t) == 'table' and (t[G.lang] or t[1]) or t
+  local s = t
+  if type(t) == 'table' then s, p = G.lang > 2 and G.word(t[2] or t[1]) or t[G.lang] or t[1], p or t.p end
   if G.lang == 1 and s:find('|', 1, true) then local f = G.woman(); s = s:gsub('{([^{}|]*)|([^{}|]*)}', function(a, b) return f and b or a end) end -- {he|she}: the hero has the face that was chosen
   if p then s = s:gsub('{(%w+)}', function(k) local v = p[k]; return v ~= nil and tostring(type(v) == 'table' and G.L(v) or v) or nil end) end
   return s
@@ -289,7 +290,7 @@ end
 
 -- ---- books of the reader's own library: titles only, small pleasant things ----
 G.CLASSICS = { { { 'Остров сокровищ', 'Treasure Island' }, { 'Р. Л. Стивенсон', 'R. L. Stevenson' } }, { { 'Робинзон Крузо', 'Robinson Crusoe' }, { 'Д. Дефо', 'D. Defoe' } }, { { 'Двадцать тысяч лье под водой', 'Twenty Thousand Leagues Under the Sea' }, { 'Ж. Верн', 'J. Verne' } },
-  { { 'Мёртвые души', 'Dead Souls' }, { 'Н. В. Гоголь', 'N. V. Gogol' } }, { { 'Путешествия Гулливера', "Gulliver's Travels" }, { 'Дж. Свифт', 'J. Swift' } }, { { 'Машина времени', 'The Time Machine' }, { 'Г. Уэллс', 'H. G. Wells' } }, { { 'Записки охотника', "A Sportsman's Sketches" }, { 'И. С. Тургенев', 'I. S. Turgenev' } } }
+  { { 'Мёртвые души', 'Dead Souls' }, { 'Н. В. Гоголь', 'N. V. Gogol' } }, { { 'Путешествия Гулливера', 'Gulliver\'s Travels' }, { 'Дж. Свифт', 'J. Swift' } }, { { 'Машина времени', 'The Time Machine' }, { 'Г. Уэллс', 'H. G. Wells' } }, { { 'Записки охотника', 'A Sportsman\'s Sketches' }, { 'И. С. Тургенев', 'I. S. Turgenev' } } }
 G.library = nil -- { { title, author, status, percent, id }, ... } while the app runs; never saved
 function G.a_book(status) -- a book of the player, or a classic when there is none or it is turned off
   local t = {}

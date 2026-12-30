@@ -4,7 +4,7 @@ import collections, concurrent.futures, json, multiprocessing as mp, pathlib, re
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / 'emu'), str(ROOT / 'tests'), str(ROOT / 'tools')]
 from emu import Emu  # noqa: E402
-import bot as B  # noqa: E402
+import bot as B, lang  # noqa: E402
 
 BOOKS = [{'id': '1', 'title': 'Мы', 'author': 'Е. Замятин', 'status': 'finished', 'percent': 100}, {'id': '2', 'title': 'Очень длинное название книги, которое никак не помещается в одну строку кнопки', 'author': 'Автор С. Длинным-Именем', 'status': 'reading', 'percent': 42},
          *({'id': str(i), 'title': f'Book {i}', 'author': '', 'status': 'unread', 'percent': 0} for i in range(3, 40))]
@@ -19,6 +19,24 @@ def clean(b, r):  # after a played game: no complaints, limits kept
 
 def play(plan, seed, want=None, **kw):
     b = B.Bot(plan, seed, **kw); r = clean(b, b.play()); assert want is None or r in want, r; return f'{r}, day {b.g()[b"day"]}, presses {b.n}, falls {b.falls}, restarts {b.reloads}, save {max(len(e.saved or b"") for e in b.old + [b.e])}, instructions {max(max(e.costs or [0]) for e in b.old + [b.e])}'
+
+
+def foreign(plan, seed, code):  # a whole game in another language: every text that is asked for has a translation
+    b = B.Bot(plan, seed, locale=code); b.e.do("ctx.lost = {}; require('game').miss = function(s) ctx.lost[s] = true end"); r = clean(b, b.play())
+    lost = [k.decode() for k in b.e.H[b'ctx'][b'lost'].keys()]; lost = [k for k in lost if re.search('[A-Za-z]', k)]; assert not lost, lost; return f'{r}, {len(b.e.saved or b"")} bytes'
+
+
+def longer(plan, seed):  # a language with words a third longer than English must fit everywhere
+    b = B.Bot(plan, seed, locale='en'); b.e.do("local G = require('game'); G.word = function(s) return s:find('^c_') and s or (s:gsub('%f[%w{]%w%w%w%w%w+%f[^%w}]', function(w) return w .. w:sub(-2):lower() end)) end; G.lang = 3"); b.words = {}; b.en = False
+    try: b.play()
+    except AssertionError as x: assert 'endless' in str(x) or 'no way' in str(x) or b.n > 200, x
+    bad = sorted(set(b.e.problems())); assert not bad, (len(bad), bad[:12]); return f'{b.n} presses'
+
+
+def languages():
+    out = []
+    for f in sorted((ROOT / 'lang').glob('*.tsv')): n, m, bad = lang.check(f); assert not bad, (f.name, bad[:5]); out.append(f'{f.stem} {n} of {m}')
+    return ', '.join(out)
 
 
 def package():
@@ -57,7 +75,7 @@ def old_save():  # the state of version 0.4 must not break anything
     e = Emu(state=json.dumps({'run': {'x': 1, 'seen': [1, 2]}, 'lang': 7})); assert any(z[0] == 'new' for z in e.zones()); e.press('new'); e.press('face', 1); e.press('take', 'loader'); e.press('skip'); assert not e.problems(); return 'ok'
 
 
-def screens(**kw):  # every screen of the base and of the menu, forwards and back, in both languages
+def screens(**kw):  # every screen of the base and of the menu, forwards and back, in every language and both themes
     b = B.Bot('home', 3, **kw); b.look(); b.said = {}; b.press('new'); b.press('face', 1); b.flow(); n = 0
     def tour(items):
         nonlocal n
@@ -67,9 +85,9 @@ def screens(**kw):  # every screen of the base and of the menu, forwards and bac
                 if 'back' in b.z: b.press('back')
     menu = [['menu', k] for k in ('hero', 'diary', 'settings', 'help')] + [['menu', 'help', 'next', 'next', 'next', 'next', 'next']]
     tour([['map'], ['bag'], *menu]); b.station('intro'); assert b.name() == 'base'
-    for lang in range(2):
+    for lang in range(3):
         tour([['pack', 'bag'], ['line'], ['hero'], ['folk'], *menu, *[[('mod', m)] for m in ('water', 'kitchen', 'power', 'clinic', 'shop', 'library', 'radio')], [('mod', 'library'), 'books']])
-        b.press('menu'); b.press('settings'); b.press('lang'); b.press('back'); b.press('back')
+        b.press('menu'); b.press('settings'); b.press('langs'); b.press('lang', ('en', 'zh', 'ru')[lang]); b.press('theme', lang % 2 == 0); b.press('back'); b.press('back')
     b.press('menu'); b.press('title'); b.press('go'); assert b.name() == 'base'; bad = [p for p in b.e.problems()]; assert not bad, bad[:6]; return f'{n} screens'
 
 
@@ -202,13 +220,22 @@ def death():  # the end of a hero nobody comes for, and the way back to the morn
     return k
 
 
+def choices():  # the language and the theme are kept at once, even if the reader is switched off without a word
+    e = Emu(); e.press('langs'); e.press('lang', 'zh'); e.press('light'); d = json.loads(e.saved); assert d['lang'] == 'zh' and d['opts']['light'] is True, d
+    e = Emu(state=json.dumps(d), locale='en'); assert e.do("return require('game').lang == 3 and require('ui').light"); e.shot()
+    for old, new in ((1, 1), (2, 2), (7, 2), ('xx', 2)): e = Emu(state=json.dumps({'lang': old}), locale='en'); assert e.do("return require('game').lang") == new, (old, new)
+    return 'ok'
+
+
 def keys():  # the two buttons on the sides turn, Home opens the menu
-    e = Emu(); e.press('lang'); e.shot(); e.press('lang'); e.shot(); e.press('new'); e.press('face', 1); e.press('take', 'guard'); e.press('skip'); d = lambda: e.do("return require('raid').p.d"); a = d(); e.key('up'); b = d(); e.key('down'); assert b == (a + 2) % 4 + 1 and d() == a, (a, b, d()); assert not e.problems(), e.problems()[:4]; e.key('back'); assert any(z[0] == 'quit' for z in e.zones()); e.key('back'); assert any(z[0] == 'up' for z in e.zones()); return 'ok'
+    e = Emu(); e.press('langs'); e.press('lang', 'en'); e.shot(); e.press('light'); e.press('langs'); e.press('lang', 'zh'); e.shot(); e.press('langs'); e.press('lang', 'ru'); e.press('light'); e.press('new'); e.press('face', 1); e.press('take', 'guard'); e.press('skip'); d = lambda: e.do("return require('raid').p.d"); a = d(); e.key('up'); b = d(); e.key('down'); assert b == (a + 2) % 4 + 1 and d() == a, (a, b, d()); assert not e.problems(), e.problems()[:4]; e.key('back'); assert any(z[0] == 'quit' for z in e.zones()); e.key('back'); assert any(z[0] == 'up' for z in e.zones()); return 'ok'
 
 
-TESTS = [('package', package), ('pictures', pictures), ('texts', texts), ('old save', old_save), ('screens', screens), ('screens large', screens, dict(big=True)), ('books', reading), ('lessons', lessons), ('pasts', pasts), ('unrest', unrest), ('look around', look_around), ('base walk', home), ('base walk en', home, dict(locale='en')), ('look around en', look_around, dict(locale='en')), ('death', death), ('keys', keys),
+TESTS = [('package', package), ('pictures', pictures), ('texts', texts), ('languages', languages), ('old save', old_save), ('screens', screens), ('screens large', screens, dict(big=True)), ('books', reading), ('lessons', lessons), ('pasts', pasts), ('unrest', unrest), ('look around', look_around), ('base walk', home), ('base walk en', home, dict(locale='en')), ('look around en', look_around, dict(locale='en')), ('death', death), ('keys', keys), ('choices', choices),
          *[(f'line {s}', play, dict(plan='line', seed=s)) for s in (2, 3, 6)], *[(f'home {s}', play, dict(plan='home', seed=s)) for s in (2, 7, 8)], *[(f'cruel {s}', play, dict(plan='cruel', seed=s, want=['quiet'])) for s in (1, 2, 3)],
-         ('english', play, dict(plan='line', seed=2, locale='en')), ('english home', play, dict(plan='home', seed=7, locale='en')), ('restarts', play, dict(plan='line', seed=3, reload=41)), ('restarts cruel', play, dict(plan='cruel', seed=2, reload=53)),
+         ('english', play, dict(plan='line', seed=2, locale='en')), ('english home', play, dict(plan='home', seed=7, locale='en')), ('chinese', foreign, dict(plan='line', seed=5, code='zh')), ('chinese home', foreign, dict(plan='home', seed=9, code='zh')), ('longer words', longer, dict(plan='line', seed=2)), ('chinese little memory', play, dict(plan='line', seed=2, locale='zh', heap=1800000)), ('light', play, dict(plan='cruel', seed=4, state=json.dumps({'opts': {'books': True, 'big': False, 'fx': True, 'light': True}}))),
+         ('keys only', play, dict(plan='line', seed=4, touch=False)), ('keys only home', play, dict(plan='home', seed=5, touch=False, locale='en')), ('screens by keys', screens, dict(touch=False)), ('bigger screen', play, dict(plan='line', seed=9, size=(758, 1024))),
+         ('restarts', play, dict(plan='line', seed=3, reload=41)), ('restarts cruel', play, dict(plan='cruel', seed=2, reload=53)),
          ('no library', play, dict(plan='home', seed=2, books=False)), ('own books', play, dict(plan='line', seed=6, books=BOOKS)), ('large text', play, dict(plan='line', seed=7, big=True)), ('wide font', play, dict(plan='home', seed=8, wide=1.06)),
          ('little memory', play, dict(plan='line', seed=2, heap=1700000)), ('much memory', play, dict(plan='cruel', seed=1, heap=4 << 20))]
 

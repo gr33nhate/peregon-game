@@ -8,7 +8,7 @@ function Kit.noise(n) require('raid').noise(n) end
 
 -- levers in the right order: names, order, what happens; the progress is kept in the station's state
 function Kit.able(k, n) -- a way only for those who are good at something: a test and what is missing
-  return function() return G.lvl(k) >= n end, { G.SKILL[k][1] .. ': нужен уровень ' .. n, G.SKILL[k][2] .. ': level ' .. n .. ' needed' }
+  return function() return G.lvl(k) >= n end, { '{s}: нужен уровень {n}', '{s}: level {n} needed', p = { s = G.SKILL[k], n = n } }
 end
 function Kit.way(k, n, text, f, to) -- such a way as an answer in a talk
   local can, why = Kit.able(k, n)
@@ -62,7 +62,7 @@ function Kit.machine(text, hard, parts, done, after)
     local function go() P.st.used[P.K[i]] = true; Kit.noise(8); if done then done() end end
     return { t = text, icon = 'switch', o = {
       { t = { 'Наладить на слух', 'Tune it by ear' }, k = { 'mech', hard }, f = go, to = Kit.say { 'Мотор кашляет, ещё раз, и берёт обороты.', 'The engine coughs, coughs again and picks up.' }, no = Kit.say({ 'Тишина. Пальцы в масле, время идёт.', 'Silence. Oil on your fingers, time going by.' }, nil, function() end) },
-      { t = { 'Заменить детали (' .. parts .. ')', 'Replace parts (' .. parts .. ')' }, c = function() return G.has('parts', parts) end, f = function() G.take('parts', parts); G.xp('mech', 2); go() end, to = Kit.say { 'С новыми деталями он заводится сразу.', 'With new parts it starts at once.' } },
+      { t = { 'Заменить детали ({n})', 'Replace parts ({n})', p = { n = parts } }, c = function() return G.has('parts', parts) end, f = function() G.take('parts', parts); G.xp('mech', 2); go() end, to = Kit.say { 'С новыми деталями он заводится сразу.', 'With new parts it starts at once.' } },
       { t = { 'Отойти', 'Step back' } } } }
   end
 end

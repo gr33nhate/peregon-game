@@ -74,8 +74,9 @@ def small(k):  # half the size: thicker lines, fewer lines of shade
 
 
 def sheet():
-    """512 dots wide: 8 things in a row, 4 rows; then the same at half the size, 16 in a row."""
-    big = np.vstack([np.hstack([draw(k).done() for k in NAMES[r * 8:r * 8 + 8]]) for r in range(4)]); lit = np.vstack([np.hstack([small(k) for k in NAMES[r * 16:r * 16 + 16]]) for r in range(2)]); return np.vstack([big, lit])
+    """480 dots wide: 7 things in a row, 5 rows; then the same at half the size, 15 in a row, 3 rows."""
+    def rows(pics, n): return np.vstack([np.pad(r, ((0, 0), (0, 480 - r.shape[1]))) for r in (np.hstack(pics[i:i + n]) for i in range(0, len(pics), n))])
+    return np.vstack([rows([draw(k).done() for k in NAMES], 7), rows([small(k) for k in NAMES], 15)])
 
 
 if __name__ == '__main__':

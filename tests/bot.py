@@ -1,8 +1,8 @@
 """A player made of code: it presses only what is on the screen and plays the whole game to an end.
   .venv/bin/python tests/bot.py [plan] [seed]    prints the way"""
-import json, pathlib, re, sys
+import functools, json, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / 'emu'))
+sys.path[:0] = [str(ROOT / 'emu'), str(ROOT / 'tools')]
 from emu import Emu  # noqa: E402
 
 LUA = b"""
@@ -73,7 +73,7 @@ function N.flag(k) local v = G.S.fl[k]; if v == nil then return false end return
 function N.has(k, n) return G.has(k, n or 1) end
 function N.where() return P.m and R.p and R.p.x .. ',' .. R.p.y end
 function N.slot(id) for i, s in ipairs(G.S.hero.bag) do if s[1] == id then return i end end end
-function N.best() local b; for _, k in ipairs { 'snub', 'pistol', 'crossbow', 'revolver', 'silenced', 'flare', 'smg', 'double', 'drum', 'pump', 'lever', 'rifle', 'auto' } do local g = G.gun(k); if g and (g[3] > 0 or G.has(G.GUNS[k].ammo, 1)) then b = k end end return b or 'knife' end
+function N.best() local b; for _, k in ipairs { 'snub', 'pistol', 'crossbow', 'revolver', 'silenced', 'flare', 'smg', 'double', 'drum', 'pump', 'lever', 'rifle', 'auto' } do local g = G.gun(k); if g and (g[3] > 0 or G.has(G.GUNS[k].ammo, 1)) then b = k end end if b then return b end; for _, k in ipairs { 'axe', 'pickaxe', 'cleaver', 'machete', 'crowbar' } do if G.own(k) then return k end end return 'knife' end
 function N.maxhp() return G.maxhp() end
 function N.home() local i = R.p and P.letter('A'); return i end
 function N.can(k) local c = B.cost(k); return c and B.can(c) and G.S.base.time > 0 end
@@ -107,9 +107,17 @@ TASKS = {
 }
 
 
+@functools.lru_cache(None)
+def words(code):  # what is written on a button -> its Russian text
+    f = pathlib.Path(__file__).resolve().parent.parent / 'lang' / f'{code}.tsv'
+    if not f.exists(): return PAIRS
+    import lang
+    said = lang.read(f)[1]; return {said[en].replace(' ', ''): ru for _, en, ru in lang.phrases() if said.get(en)}
+
+
 class Bot:
     def __init__(self, plan='line', seed=1, loud=False, reload=0, big=False, **kw):
-        self.kw, self.reload, self.reloads, self.big = dict(kw, seed=seed), reload, 0, big; self.old = []; self.en = kw.get('locale') == 'en'
+        self.kw, self.reload, self.reloads, self.big = dict(kw, seed=seed), reload, 0, big; self.old = []; self.en = kw.get('locale', 'ru') != 'ru'; self.words = words(kw.get('locale'))
         self.e = Emu(**self.kw); self.plan, self.loud = PLANS[plan], loud
         self.N = self.e.lua.execute(LUA, self.e.H[b'env'], self.e.H); self.log, self.n, self.falls, self.seen = [], 0, 0, set(); self.queue = list(PLANS[plan]['build']); self.stuck = []; self.route = []; self.days = []; self.past = seed % 4
     def ask(self, f, *a): r = self.N[f.encode()](*[x.encode() if isinstance(x, str) else x for x in a]); return r.decode() if isinstance(r, bytes) else r
@@ -148,7 +156,8 @@ class Bot:
             if v[5] == b'pick': out[v[6]] = ' '.join(o[6].decode() for o in ops if o[0] == b'text' and v[2] * u[b'scale'] <= o[2] < (v[2] + v[4]) * u[b'scale'])
         return {i: self.russian(t) for i, t in out.items()} if self.en else out
     def russian(self, t):  # the answers are chosen by their Russian text
-        k = max((k for k in PAIRS if k in t), key=len, default=None); return PAIRS[k] if k else t
+        if self.words is not PAIRS: t = t.replace(' ', '')
+        k = max((k for k in self.words if k in t), key=len, default=None); return self.words[k] if k else t
     def talk(self):
         o = self.options()
         order = [t for t in o.values()]

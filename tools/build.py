@@ -10,7 +10,7 @@ from lupa.lua55 import LuaRuntime
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / 'art'), str(ROOT / 'tools')]
-import letters, actors, blocks, comics, station, xtpack, navigation  # noqa: E402
+import letters, actors, blocks, comics, station, xtpack, navigation, lang  # noqa: E402
 
 PKG, KEEP = ROOT / 'build/pkg', ROOT / 'build/art'
 STATIONS = [p.stem[3:] for p in sorted((ROOT / 'src').glob('st_*.lua'))]
@@ -76,8 +76,9 @@ def pictures():
         out = {k: (b, 0, 0, 0, 0) for k, b in pool.imap_unordered(_piece, [(n, seal) for n in needed()], 2)}
     spr, _, sheet = actors.build()
     for k, v in spr.items(): out[k] = cutout(*v)
-    caps, where = letters.sheet(); GLYPHS['glyphs.lua'] = letters.lua(where, len(sheet)).encode()
-    a = np.asarray(np.vstack([sheet, caps]), bool); out['sheet'] = np.packbits(a, axis=1).tobytes(), a.shape[1] // 8, a.shape[0], 0, 0
+    caps, where = letters.sheet(); top = len(sheet[0]); GLYPHS['glyphs.lua'] = letters.lua({s: [(x, y + top, w) for x, y, w in q] for s, q in where.items()}).encode()
+    for k, a in (('sheet', np.vstack([sheet[0], caps])), ('arms', sheet[1])):
+        a = np.asarray(a, bool); assert a.shape[1] == 480 and len(a) <= 800, a.shape; out[k] = np.packbits(a, axis=1).tobytes(), 60, len(a), 0, 0
     pics, cuts, props = station.kept()
     for k, (i, m, x, y) in cuts.items(): out[k] = cutout(i, m, x - 240, y)
     for k, (l, a) in props.items():
@@ -91,7 +92,7 @@ def pictures():
 def data(pics):
     files, body, n, lua = {}, b'', 1, '-- Made by tools/build.py: file, start, width in bytes, height, left byte, top, lines. One string and not a table: a table of so many small tables takes five times more memory.\nreturn [[\n'
     for name in sorted(pics):
-        raw, *m = pics[name]; s, k = text(raw, 4 if name == 'sheet' else 1)
+        raw, *m = pics[name]; s, k = text(raw, 4 if name in ('sheet', 'arms') else 1)
         if len(body) + len(s) > 250000: files[f'p{n:02d}.txt'] = body; body = b''; n += 1
         lua += f'{name} p{n:02d}.txt {len(body)} {" ".join(str(int(v)) for v in m)} {k}\n'; body += s
     files[f'p{n:02d}.txt'] = body
@@ -137,11 +138,12 @@ def studio_zip(man, code, files, icons):
 
 
 def main():
-    pics = pictures(); files, index = data(pics); more, index = shelves(index); files.update(more); assert len(files) <= 128
-    man = json.loads((ROOT / 'src/manifest.json').read_text())
+    pics = pictures(); files, index = data(pics); more, index = shelves(index); files.update(more)
+    words, texts, names = lang.languages(); files.update(texts); assert len(files) <= 128
+    man = json.loads((ROOT / 'src/manifest.json').read_text()); man['display_names'].update(names); assert f"local VERSION = '{man['version']}'" in (ROOT / 'src/index.lua').read_text()
     man['data_files'] = xtpack.list_data_files(sorted(files.items()))
     code = {p.name: p.read_bytes() for p in sorted((ROOT / 'src').glob('*.lua'))}
-    code['pics.lua'] = index.encode(); code.update(GLYPHS)
+    code['pics.lua'] = index.encode(); code['langs.lua'] = words.encode(); code.update(GLYPHS)
     if PKG.exists(): shutil.rmtree(PKG)
     (PKG / 'data').mkdir(parents=True); (PKG / 'assets').mkdir()
     (PKG / 'manifest.json').write_text(json.dumps(man, ensure_ascii=False, indent=2))

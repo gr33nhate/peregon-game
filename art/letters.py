@@ -96,7 +96,7 @@ def glyph(ch, size):
     return np.asarray(Image.fromarray(ink.astype('uint8') * 255).resize((W, H), Image.Resampling.BOX)) >= 128
 
 
-def sheet(width=512):
+def sheet(width=480):
     """rows of glyphs and, for every size, where every letter is: [(x, y, w)] in the order of ORDER"""
     rows, where, top = [], {}, 0
     for size in SIZES:
@@ -109,10 +109,10 @@ def sheet(width=512):
     return np.vstack(rows), where
 
 
-def lua(where, top):  # the order of the letters and the places of all sizes; small letters mean the same as big ones
+def lua(where):  # the order of the letters and the places of all sizes; small letters mean the same as big ones
     low = {k: v for k, v in SAME.items() if k not in 'ЁЙ'}
     s = 'return { order = %s, same = { %s },\n' % (lua_str(ORDER), ', '.join(f"[{lua_str(a)}] = {lua_str(b)}" for a, b in low.items()))
-    for size, at in where.items(): s += '  [%d] = { gap = %d, %s },\n' % (size, max(1, round(size * .075)), ', '.join(str((y + top) * 0x100000 + x * 0x100 + w) for x, y, w in at))
+    for size, at in where.items(): s += '  [%d] = { gap = %d, %s },\n' % (size, max(1, round(size * .075)), ', '.join(str(y * 0x100000 + x * 0x100 + w) for x, y, w in at))
     return s + '}\n'
 def lua_str(s): return '"' + s.replace('"', '\\"') + '"'
 

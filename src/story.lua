@@ -59,6 +59,8 @@ T.HELP = {
   { { 'База', 'The base' }, { 'Нажми на место, чтобы чинить, улучшать и ставить человека на работу. У каждого своё ремесло и свой характер.\nЛюди без места ищут детали в тоннелях.\nНастроение падает от голода и темноты. Если оно ниже 30, людям терпеть день. Потом они бросают работу и уходят, а потом бунт. О каждом шаге предупредят утром.\nПеред вылазкой собери рюкзак: что взял, того нет на складе.', 'Press a place to repair it, improve it or give someone the job. Everyone has a trade and a temper. Those without a job look for parts in the tunnels.\nMorale falls from hunger and darkness. Below 30 people bear it for a day. Then they stop working and leave, and then they riot. Every step is announced in the morning.\nPack the backpack before a trip: what you take is not in the store.' } },
 }
 
+-- the first page of the help on a reader without touch
+T.KEYS = { { 'Кнопки', 'Keys' }, { 'Стрелки двигают рамку, OK нажимает то, что в рамке.\nНа вылазке стрелки водят героя. OK стреляет или бьёт, если перед тобой враг, а если нет, делает то, что написано на кнопке с ладонью.\n«Назад» на вылазке включает рамку: ею выбирают карту, вещи, нож, меню. Ещё раз «Назад», и стрелки снова водят героя.', 'The arrows move the frame, OK presses what is in it.\nOn a trip the arrows walk. OK shoots or strikes when an enemy is ahead of you, and does what is written on the button with the hand when there is none.\nOn a trip Back turns the frame on: choose the map, the bag, the knife or the menu with it. Press Back again and the arrows walk.' } }
 function T.goal() -- where to go now and why; sometimes two stations will do
   local f = G.S.fl
   if G.has('serum', 1) and not f.pact_med and not f.serum_sold then return { 'klinika' }, { 'Сыворотка у тебя. Дети на Клинической ждут.', 'You have the serum. The children at Klinicheskaya are waiting.' } end
@@ -76,8 +78,8 @@ function T.goal() -- where to go now and why; sometimes two stations will do
   if not f.been_depo then return G.has('mask', 1) and { 'prospekt' } or { 'botanika', 'arsenal' }, G.has('mask', 1) and { 'По улице до входа в Депо. Возьми фильтры.', 'Along the street to the Depot. Take filters.' } or { 'Наверх нельзя без противогаза.', 'You cannot go up without a gas mask.' } end
   if not f.trolley and not G.has('coil', 1) and G.lvl('mech') < 4 then return { 'arsenal', 'uzlovaya' }, { 'Дрезине нужна катушка: ящик в Арсенале или лавка Фомы.', 'The trolley needs a coil: a crate in the Arsenal or Foma\'s shop.' } end
   local more = not f.pact_mil and (f.done_kazarma and 'arsenal' or 'kazarma') or not f.pact_med and not f.serum_sold and (f.moss and 'klinika' or 'botanika') or nil -- the whole line needs both pacts
-  local also = not f.pact_mil and { ' Военные всё ещё ждут приказа.', ' The soldiers are still waiting for an order.' } or { ' Детям на Клинической нужна сыворотка.', ' The children at Klinicheskaya need serum.' }
-  local function with(a, t) return more and { a, more } or { a }, more and { t[1] .. also[1], t[2] .. also[2] } or t end
+  local also = not f.pact_mil and { 'Военные всё ещё ждут приказа.', 'The soldiers are still waiting for an order.' } or { 'Детям на Клинической нужна сыворотка.', 'The children at Klinicheskaya need serum.' }
+  local function with(a, t) return more and { a, more } or { a }, more and { '{a} {b}', '{a} {b}', p = { a = t, b = also } } or t end
   if not f.done_depo then return with('depo', { 'Почини дрезину и переведи стрелки.', 'Fix the trolley and set the points.' }) end
   return with('konechnaya', { 'Голос ждёт на Конечной.', 'The Voice is waiting at Konechnaya.' })
 end
